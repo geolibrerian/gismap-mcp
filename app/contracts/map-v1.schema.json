@@ -1,0 +1,246 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gismap.online/schemas/map-v1.schema.json",
+  "title": "GISMap Online map spec (map-v1)",
+  "description": "A whole map as one JSON object: layers with styles and filters, linked chart panels, basemap, look and camera. Open it at https://gismap.online/#map=json:<URI-encoded JSON> (written by hand, up to 8 KB), as the compressed #map= form from mapSpec.createLink, or host the file and open https://gismap.online/?spec=<https URL>. Invalid parts are skipped and reported; the rest of the map still opens.",
+  "type": "object",
+  "required": ["layers"],
+  "properties": {
+    "$schema": { "type": "string", "description": "Optional: https://gismap.online/schemas/map-v1.schema.json." },
+    "version": { "const": 1, "default": 1, "description": "The spec version. Always 1." },
+    "title": { "type": "string", "maxLength": 160, "description": "The map's name, shown as the project title." },
+    "description": { "type": "string", "maxLength": 2000, "description": "What the map shows, for people reading the spec." },
+    "basemap": {
+      "enum": ["topo-3d", "navigation-3d", "navigation-dark-3d", "osm-3d", "gray-3d", "dark-gray-3d", "streets-3d", "streets-dark-3d", "topo-vector", "streets-vector", "navigation", "gray-vector", "dark-gray-vector", "osm", "satellite", "hybrid", "usgs-imagery", "usgs-imagery-topo", "open-liberty", "open-bright", "open-positron", "open-dark", "open-fiord", "skin"],
+      "description": "The background map. gray-vector and dark-gray-vector keep attention on the data; the open-* basemaps are OpenFreeMap styles (MapLibre engine; ArcGIS draws the nearest match); skin draws it in the colours of the interface skin (with the MapLibre engine; the ArcGIS engine uses the light or dark gray canvas)."
+    },
+    "skin": {
+      "enum": ["gismap", "clean-light", "dark-analytical", "tidal-95", "portolan", "velvet-orbit", "violet-circuit", "highway", "steeler", "slice", "wavelength", "connect", "trade-desk"],
+      "description": "The interface look. It never changes a layer's style; with the skin basemap the map is drawn in its colours, and with the MapLibre engine layers that have no style take its accent colour."
+    },
+    "camera": {
+      "description": "Where the map looks. Default { \"fit\": \"layers\" }: fit the loaded data (its dense core when it spreads over half the world).",
+      "oneOf": [
+        { "type": "object", "required": ["fit"], "properties": { "fit": { "enum": ["layers", "none"], "description": "\"layers\" fits the data; \"none\" keeps the starting view." } }, "additionalProperties": false },
+        {
+          "type": "object",
+          "required": ["center"],
+          "properties": {
+            "center": { "type": "array", "prefixItems": [{ "type": "number", "minimum": -180, "maximum": 180 }, { "type": "number", "minimum": -90, "maximum": 90 }], "minItems": 2, "maxItems": 2, "description": "[longitude, latitude] in degrees." },
+            "zoom": { "type": "number", "minimum": 0, "maximum": 24, "description": "Zoom level (about 4 = a country, 10 = a city)." },
+            "scale": { "type": "number", "minimum": 1, "description": "Map scale denominator, instead of zoom." },
+            "heading": { "type": "number", "minimum": -360, "maximum": 360, "default": 0, "description": "Compass direction the camera faces, in degrees." },
+            "tilt": { "type": "number", "minimum": 0, "maximum": 90, "default": 0, "description": "0 looks straight down; higher values look toward the horizon." }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "underground": {
+      "description": "The underground view: the ground fades (groundOpacity 0 hides it, 1 keeps it solid) so layers with subsurface show below it. true is { enabled: true, groundOpacity: 0.45 }.",
+      "oneOf": [{ "type": "boolean" }, { "type": "object", "additionalProperties": false, "properties": { "enabled": { "type": "boolean" }, "groundOpacity": { "type": "number", "minimum": 0, "maximum": 1 } } }]
+    },
+    "layers": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 10,
+      "description": "The data, drawn in order (the last is on top). At most 10.",
+      "items": { "$ref": "#/$defs/layer" }
+    },
+    "analysis": {
+      "type": "array",
+      "maxItems": 5,
+      "description": "Spatial analysis the browser runs after the layers load. Each result is added as a layer.",
+      "items": {
+        "type": "object",
+        "required": ["operation", "input"],
+        "properties": {
+          "operation": { "enum": ["measure", "buffer", "dissolve", "centroid", "convex-hull", "envelope", "simplify", "voronoi", "kmeans", "dbscan", "hexbin", "random-points", "nearest", "select", "join", "count", "clip", "erase"] , "description": "See /api/capabilities.json map.analysisOperations." },
+          "input": { "description": "A position in layers (0 is the first), { \"step\": n } for the result of an earlier step, or GeoJSON.", "oneOf": [{ "type": "integer", "minimum": 0 }, { "type": "object" }] },
+          "overlay": { "description": "A position in layers, { \"step\": n }, or GeoJSON. Required by overlay operations; for hexbin, an optional polygon study area.", "oneOf": [{ "type": "integer", "minimum": 0 }, { "type": "object" }] },
+          "options": { "type": "object", "description": "For example { \"distanceKm\": 5 }, or for hexbin { \"method\": \"h3\", \"resolution\": 7, \"statistic\": \"mean\", \"field\": \"PRICE\", \"keepEmpty\": false, \"extrude\": true }. See gisMapOnline.analysis.operations()." },
+          "title": { "type": "string", "maxLength": 120 },
+          "visible": { "type": "boolean", "description": "false adds the result as a hidden layer, such as points a later step bins." }
+        },
+        "additionalProperties": false
+      }
+    },
+    "charts": {
+      "type": "array",
+      "maxItems": 6,
+      "description": "Chart panels opened beside the map when the link opens, each linked to one of the layers: colours follow the layer's map style, hovering a mark highlights its features and clicking zooms to them. Only the definition travels (type, fields, layer, look, placement); the numbers are computed from the layer in the browser. The sidebar is left as it is. A chart that cannot be drawn (unknown type, missing field, its layer did not load) is left out and reported.",
+      "items": { "$ref": "#/$defs/chart" }
+    },
+    "legend": { "type": "boolean", "default": false, "description": "Open the legend." },
+    "report": {
+      "type": "object",
+      "description": "A Location Intelligence Report about one place, offered in Intelligence when the link opens. The author writes the analysis sections; the viewer's browser adds the location, the attributes of every visible layer at the place, the sources and a map page linking back to this map. See /skills/gismap/references/location-report.md.",
+      "required": ["at"],
+      "properties": {
+        "type": { "const": "location" },
+        "at": { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2, "description": "[longitude, latitude] in degrees." },
+        "title": { "type": "string", "maxLength": 160 },
+        "author": { "type": "string", "maxLength": 120, "description": "Who wrote the analysis, printed as \"Analysis by …\"." },
+        "sections": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "summary": { "type": "string", "maxLength": 1200, "description": "Two to four sentences, the main finding first, citing values." },
+            "observations": { "type": "string", "maxLength": 4000, "description": "Optional text on what the data at the place means; the app lists the attributes." },
+            "inferences": { "type": "array", "maxItems": 12, "items": { "oneOf": [
+              { "type": "string", "maxLength": 600 },
+              { "type": "object", "required": ["statement"], "properties": { "statement": { "type": "string", "maxLength": 600 }, "basis": { "type": "array", "maxItems": 8, "items": { "type": "string" } }, "confidence": { "enum": ["high", "medium", "low"] } } }
+            ] } },
+            "context": { "type": "string", "maxLength": 4000, "description": "General knowledge about the area, kept apart from map data." },
+            "limitations": { "type": "array", "maxItems": 12, "items": { "type": "string", "maxLength": 600 } },
+            "nextSteps": { "type": "array", "maxItems": 12, "items": { "type": "string", "maxLength": 600 } }
+          }
+        }
+      }
+    },
+    "briefing": {
+      "description": "Optional slides that present the map, as a briefing-v1 document (https://gismap.online/schemas/briefing-v1.schema.json). Its layerId may be one of the layer URLs.",
+      "oneOf": [{ "$ref": "https://gismap.online/schemas/briefing-v1.schema.json" }, { "type": "null" }]
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "layer": {
+      "type": "object",
+      "required": ["url"],
+      "properties": {
+        "url": { "type": "string", "format": "uri", "pattern": "^https://", "description": "HTTPS URL of an ArcGIS REST layer or service (FeatureServer/0, MapServer, ImageServer), a GeoJSON file, or a WMS/WFS/KML service. Public only: no tokens or keys. The service must allow browser (CORS) access. Append ?f=pjson to an ArcGIS URL to see its fields." },
+        "type": { "enum": ["arcgis-auto", "feature", "map-image", "imagery", "geojson", "geoparquet", "wms", "wfs", "kml", "pointcloud", "model", "vector-tiles"], "default": "arcgis-auto", "description": "The layer type; arcgis-auto detects it from the service, and from .las/.laz/.xyz (pointcloud) or .glb/.gltf/.obj/.ply (model) file extensions. pointcloud and model draw with three.js on the MapLibre engine." },
+        "title": { "type": "string", "maxLength": 160, "description": "The name shown in the Layers panel and legend." },
+        "where": { "type": "string", "maxLength": 2000, "description": "A read-only SQL filter on the layer's fields, such as \"CORN_SALES_IN_DOLLARS >= 0\" or \"STATE = 'Iowa'\". No statements, comments or semicolons." },
+        "renderer": { "$ref": "https://gismap.online/schemas/renderer-v1.schema.json", "description": "The style. Field names must match the service exactly; a misspelled field keeps the service's own style and is reported." },
+        "scene3d": {
+          "type": "object",
+          "description": "Options for pointcloud and model layers (MapLibre engine, drawn with three.js). Elevations are real heights in metres after unit conversion, not virtual Z.",
+          "properties": {
+            "crs": { "type": "string", "maxLength": 6000, "description": "The data's coordinate system: EPSG:<code>, a proj4 string or WKT. LAS/LAZ files usually carry it; XYZ files and CAD models in projected coordinates need it." },
+            "colorBy": { "enum": ["auto", "rgb", "classification", "elevation", "intensity"], "description": "Point colours; auto uses RGB, then ASPRS classification, then elevation." },
+            "pointSize": { "type": "number", "minimum": 1, "maximum": 12, "description": "Point size in screen pixels." },
+            "maxPoints": { "type": "integer", "minimum": 1000, "maximum": 5000000, "description": "Larger clouds are thinned evenly to this many points." },
+            "classes": { "type": "array", "maxItems": 64, "items": { "type": "integer", "minimum": 0, "maximum": 255 }, "description": "Show only these ASPRS classes, such as [5, 14] for high vegetation and conductor wires." },
+            "animate": { "type": "object", "properties": { "type": { "const": "reveal" }, "durationMs": { "type": "number", "minimum": 1000, "maximum": 120000 }, "loop": { "type": "boolean" } }, "description": "Reveal the points from lowest to highest on the shared animation clock." },
+            "anchor": { "type": "array", "minItems": 2, "maxItems": 3, "items": { "type": "number" }, "description": "Model placement: [longitude, latitude, altitude in metres]." },
+            "heading": { "type": "number", "minimum": -360, "maximum": 360, "description": "Model rotation clockwise from north, in degrees." },
+            "scale": { "type": "number", "minimum": 0.000001, "maximum": 1000000, "description": "Model units to metres." },
+            "upAxis": { "enum": ["y", "z"], "description": "glTF is Y-up; many CAD exports are Z-up." },
+            "color": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$", "description": "A colour for untextured models." },
+            "heightReference": { "enum": ["ground", "absolute"], "description": "ground (default): heights above the data's own ground level, placed on the terrain; absolute: surveyed elevations as they are." },
+            "zOffset": { "type": "number", "minimum": -10000, "maximum": 10000, "description": "Metres added to every height." },
+            "verticalExaggeration": { "type": "number", "minimum": 0.1, "maximum": 20 }
+          },
+          "additionalProperties": false
+        },
+        "animatedEffect": {
+          "type": "object",
+          "required": ["type"],
+          "description": "Decorative animated effect drawn on the layer's features (MapLibre engine; other engines show the layer without it). It is visual annotation, never data. auto picks one from the layer's title, geometry and fields; quake glows on the ground at each epicentre and pulse sizes rings, both by a magnitude field, and wind follows direction/speed fields when present.",
+          "properties": {
+            "type": { "enum": ["auto", "glow", "fire", "quake", "pulse", "wind", "snow", "rain", "fog", "lightning", "tornado", "hurricane", "storm", "lava", "water", "water-flow", "flow", "electricity", "traffic", "trains", "sailboats", "ships", "walkers", "birds", "drones", "airplanes", "helicopters", "extrude", "reveal"] },
+            "intensity": { "type": "number", "minimum": 0.25, "maximum": 2, "default": 1 },
+            "opacity": { "type": "number", "minimum": 0.05, "maximum": 1, "default": 1 },
+            "color": { "type": ["string", "null"], "pattern": "^#[0-9a-fA-F]{6}$" },
+            "style": { "enum": ["soft", "balanced", "crisp", "vivid"], "default": "balanced" },
+            "speed": { "type": "number", "minimum": 0.1, "maximum": 3, "default": 1 },
+            "density": { "type": "number", "minimum": 0.25, "maximum": 2.5, "default": 1 },
+            "field": { "type": "string", "maxLength": 160, "description": "The numeric field a Rise (extrude) or Reveal reads; chosen from the layer when absent." }
+          },
+          "additionalProperties": false
+        },
+        "subsurface": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Draw the layer below the local ground (MapLibre and ArcGIS engines): lines as pipes, cables or tunnels, points as wells, shafts or manholes hanging from the ground, polygons as rock units or basements between a top and a base. Seen in the underground view, which fades the ground. Depth is real metres below the terrain, times exaggeration.",
+          "properties": {
+            "type": { "const": "subsurface" },
+            "depth": { "description": "Down from the local ground to a pipe's centre, a unit's top or a well's bottom. Default 3 m.", "oneOf": [{ "type": "number", "minimum": 0 }, { "type": "object", "additionalProperties": false, "properties": { "field": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_.]*$", "description": "A numeric field; features without a value use meters." }, "meters": { "type": "number", "minimum": 0 }, "scale": { "type": "number", "minimum": 0, "description": "Field units to metres: 0.3048 for feet, 0.0254 for inches." } } }] },
+            "thickness": { "description": "Polygons: a unit's top to its base. Default 20 m.", "oneOf": [{ "type": "number", "minimum": 0 }, { "type": "object", "additionalProperties": false, "properties": { "field": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_.]*$", "description": "A numeric field; features without a value use meters." }, "meters": { "type": "number", "minimum": 0 }, "scale": { "type": "number", "minimum": 0, "description": "Field units to metres: 0.3048 for feet, 0.0254 for inches." } } }] },
+            "diameter": { "description": "Lines and points: a pipe's or shaft's width. Default 1 m.", "oneOf": [{ "type": "number", "minimum": 0 }, { "type": "object", "additionalProperties": false, "properties": { "field": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_.]*$", "description": "A numeric field; features without a value use meters." }, "meters": { "type": "number", "minimum": 0 }, "scale": { "type": "number", "minimum": 0, "description": "Field units to metres: 0.3048 for feet, 0.0254 for inches." }, "minMeters": { "type": "number", "minimum": 0, "description": "Display floor so small pipes stay visible. Default 1 m." } } }] },
+            "exaggeration": { "type": "number", "minimum": 0.1, "maximum": 100, "description": "Vertical exaggeration of depth and thickness. Default 1." },
+            "color": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$", "description": "One colour for everything below ground; without it features keep the layer's style colours." }
+          },
+          "examples": [{ "depth": { "field": "DEPTH_FT", "scale": 0.3048 }, "diameter": { "field": "DIAMETER_IN", "scale": 0.0254 } }]
+        },
+        "spatialChart": {
+          "type": "object",
+          "required": ["type", "mode", "height"],
+          "description": "3D spatial chart settings (MapLibre and ArcGIS engines). Z values are display offsets, never physical altitude. source-footprints/none is the fast display strategy and does not calculate exact polygon overlaps. terraced-surface (MapLibre only) smooths height.field into a surface and stacks it as terraces cut at groups, the ascending lower bound of each terrace; its surface object sets the weightField, bandwidthKm, cellKm, classes and smoothing.",
+          "properties": {
+            "type": { "const": "spatial-3d-chart" },
+            "mode": { "enum": ["attribute-extrusion", "temporal-strata", "stacked-footprints", "exploded-timeline", "terraced-surface"] },
+            "groupBy": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_.]*$" },
+            "groups": { "type": "array", "maxItems": 40, "items": { "type": ["string", "number"] } },
+            "order": { "enum": ["ascending", "descending", "listed"], "default": "ascending", "description": "Stacking order from the bottom up. \"descending\" puts the highest group at the bottom; \"listed\" stacks groups in the order given, first at the bottom, for values that do not sort, such as geologic ages." },
+            "reversed": { "type": "boolean", "default": false, "description": "With order \"listed\": the listed groups were flipped by Reverse stacking order. groups is already in stacking order, first at the bottom." },
+            "groundOutlines": { "type": "boolean", "default": false, "description": "Also draw the flat layer outlines on the ground under the stack." },
+            "height": { "type": "object" },
+            "color": { "type": "object" },
+            "geometry": { "type": "object" },
+            "interaction": { "type": "object" },
+            "surface": {
+              "type": "object",
+              "description": "terraced-surface only: how the surface is smoothed.",
+              "properties": {
+                "weightField": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_.]*$", "description": "A numeric field, such as population, that weights each polygon's value. Default: area." },
+                "bandwidthKm": { "type": "number", "minimum": 0.1, "maximum": 2000, "description": "Kernel width. Wider is smoother, with fewer islands. Default: about the spacing between polygons." },
+                "cellKm": { "type": "number", "minimum": 0.05, "maximum": 500, "description": "Grid cell size. Default: picked from the layer's extent." },
+                "classes": { "type": "integer", "minimum": 2, "maximum": 20, "default": 7, "description": "Terraces, at equal-area breaks, when groups is not given." },
+                "smoothing": { "type": "integer", "minimum": 0, "maximum": 4, "default": 2, "description": "Rounds of corner cutting on the terrace edges." }
+              },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        },
+        "opacity": { "type": "number", "minimum": 0, "maximum": 1, "default": 1, "description": "0 is transparent, 1 is opaque." },
+        "visible": { "type": "boolean", "default": true, "description": "Whether the layer starts switched on." },
+        "ignoreServiceScaleRange": { "type": "boolean", "default": false, "description": "Draw at every zoom level, even where the publisher hides the layer (its minScale/maxScale)." },
+        "refreshInterval": { "type": "number", "minimum": 0, "maximum": 1440, "description": "Reload the layer every this many minutes (for live feeds)." },
+        "popup": { "type": "object", "properties": { "fields": { "type": "array", "items": { "type": "string" }, "maxItems": 50, "description": "Fields to feature when a feature is inspected." } }, "additionalProperties": false, "description": "Fields of interest for inspecting features." }
+      },
+      "additionalProperties": false
+    },
+    "chart": {
+      "type": "object",
+      "required": ["type"],
+      "description": "One chart panel, at most 4,000 characters of JSON. Field names only: no records, values or credentials.",
+      "properties": {
+        "type": { "enum": ["arcgis-auto", "feature", "map-image", "imagery", "geojson", "geoparquet", "wms", "wfs", "kml", "pointcloud", "model", "vector-tiles"], "description": "bar, column and donut compare categories; line and area show a trend over a date field; histogram bins one numeric field; kpi is one headline value." },
+        "title": { "type": "string", "maxLength": 160, "description": "Shown on the panel. Default: the measure and dimension, such as \"Count by POOState\"." },
+        "layer": { "description": "The layer to chart: its position in layers (0 is the first, the default) or its url.", "oneOf": [{ "type": "integer", "minimum": 0 }, { "type": "string", "pattern": "^https://" }], "default": 0 },
+        "dimension": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_.]{0,159}$", "description": "The field to group by (categories, or dates for line and area). Required except for histogram and kpi." },
+        "measure": {
+          "description": "The field to aggregate, as a name or { field, aggregation }. Leave it out to count features.",
+          "oneOf": [
+            { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_.]{0,159}$" },
+            { "type": "object", "properties": { "field": { "type": ["string", "null"], "pattern": "^[A-Za-z_][A-Za-z0-9_.]{0,159}$" }, "aggregation": { "enum": ["count", "sum", "avg", "min", "max"] } }, "additionalProperties": false }
+          ]
+        },
+        "aggregation": { "enum": ["count", "sum", "avg", "min", "max"], "description": "Shorthand for measure.aggregation. Default: sum with a measure field, count without." },
+        "scope": { "enum": ["filtered", "all", "viewport"], "default": "filtered", "description": "filtered follows the layer's where and map filters; viewport follows the view." },
+        "placement": { "enum": ["right", "bottom"], "default": "right", "description": "Where the panel docks." },
+        "size": { "enum": ["compact", "regular", "expanded"], "default": "regular" },
+        "style": {
+          "type": "object",
+          "description": "How the chart looks; it never changes the numbers.",
+          "properties": {
+            "palette": { "enum": ["inherit", "theme", "neon"], "default": "inherit", "description": "inherit uses the layer's map colours; theme the interface skin; neon the futuristic palette." },
+            "theme": { "enum": ["auto", "standard", "futuristic"], "default": "auto", "description": "futuristic is the HUD look; auto uses it under the violet-circuit, velvet-orbit and wavelength skins." },
+            "topN": { "type": ["integer", "null"], "minimum": 0, "maximum": 100, "description": "How many categories show; 0 shows all. Default: the chart type's own (16 for bar)." },
+            "other": { "enum": ["group", "hide"], "default": "group", "description": "The categories beyond topN: grouped as one Other mark, or left out." },
+            "sort": { "enum": ["auto", "value", "label"], "default": "auto" },
+            "hidden": { "type": "array", "maxItems": 200, "items": { "type": "string", "maxLength": 200 }, "description": "Category labels left out of the chart." },
+            "legend": { "type": "boolean", "default": true },
+            "stacked": { "type": "boolean", "default": false }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

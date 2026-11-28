@@ -1,0 +1,887 @@
+{
+  "apiVersion": "0.54.0",
+  "execution": "client",
+  "global": "globalThis.gisMapOnline",
+  "module": "/js/gismap-core.js",
+  "types": "/js/gismap-core.d.ts",
+  "documentation": {
+    "llms": "/llms.txt",
+    "llmsFull": "/llms-full.txt",
+    "agentGuide": "/guides/ai-agents/",
+    "urlParameters": "/api/url-parameters.json",
+    "catalog": "/api/catalog.json",
+    "aiExamples": "/examples/ai/",
+    "aiArcgisMapGuide": "/ai-arcgis-map-generator/",
+    "agentRecipes": "/api/agent-recipes/index.json",
+    "agentRecipePages": "/agent-recipes/"
+  },
+  "briefingSchema": "/schemas/briefing-v1.schema.json",
+  "namespaces": {
+    "briefing": [
+      "create",
+      "migrate",
+      "validate",
+      "createSlide",
+      "addSlide",
+      "updateSlide",
+      "moveSlide",
+      "duplicateSlide",
+      "removeSlide",
+      "updateBlock",
+      "get",
+      "load",
+      "captureCamera",
+      "saveCurrentCamera",
+      "generate",
+      "generateTemplate",
+      "exportPdf",
+      "exportQrCard",
+      "encode",
+      "decode",
+      "createLink",
+      "exportProject",
+      "exportGmo"
+    ],
+    "queries": [
+      "normalize",
+      "matches",
+      "statistic"
+    ],
+    "sources": [
+      "inspect",
+      "detectSentinels"
+    ],
+    "smartImages": [
+      "embed",
+      "read",
+      "createShareLink",
+      "createCurrent",
+      "downloadCurrent"
+    ],
+    "layers": [
+      "add",
+      "list",
+      "get",
+      "update",
+      "remove",
+      "zoomTo",
+      "extent",
+      "metadata",
+      "suggestStyles"
+    ],
+    "camera": [
+      "get",
+      "set",
+      "fitTo"
+    ],
+    "renderers": [
+      "validate",
+      "computeBreaks",
+      "compile",
+      "rampColors",
+      "closestField",
+      "suggest",
+      "resolve",
+      "describeValues",
+      "chooseMethod",
+      "chooseField"
+    ],
+    "errors": [
+      "codes",
+      "GisMapError",
+      "from"
+    ],
+    "application": [
+      "getState",
+      "getConfig",
+      "listPanels",
+      "listTools",
+      "runTool",
+      "plan",
+      "previewPlan",
+      "undo"
+    ],
+    "mapSpec": [
+      "validate",
+      "prepareVerification",
+      "encode",
+      "decode",
+      "fromShareParameters",
+      "createLink",
+      "load",
+      "fromCurrent",
+      "issues"
+    ],
+    "layerStyles": [
+      "list",
+      "get",
+      "capture",
+      "save",
+      "remove",
+      "apply",
+      "toMapSpec",
+      "createLink",
+      "toBriefing",
+      "export",
+      "import"
+    ],
+    "reports": [
+      "sections",
+      "prompt",
+      "validate",
+      "location"
+    ],
+    "print": [
+      "templates",
+      "getOptions",
+      "setOptions",
+      "preview",
+      "exportPdf",
+      "exportSmartImage",
+      "open"
+    ],
+    "project": [
+      "exportFile",
+      "exportPackage"
+    ],
+    "analysis": [
+      "operations",
+      "run"
+    ]
+  },
+  "outputs": [
+    "briefing-json",
+    "briefing-link",
+    "briefing-pdf",
+    "briefing-qr-png",
+    "gis-project",
+    "smart-image-png",
+    "map-pdf",
+    "print-smart-image-png",
+    "gis-package"
+  ],
+  "unavailableWithoutHost": [
+    "hosted-links",
+    "private-access-control",
+    "background-jobs",
+    "webhooks",
+    "scheduled-runs"
+  ],
+  "inputs": {
+    "briefingLink": "#briefing=<payload>: full links from the app or briefing.createLink; b1./j1. slides-only links apply to the layers the URL loads",
+    "briefingFile": "?briefing=<https URL of a CORS-enabled .json>: a briefing document (schemas/briefing-v1.schema.json), a project containing one, or the app's briefing file",
+    "layerId": "A briefing's layerId may be the layer's service URL (portable; loaded when missing), its layer ID or its title"
+  },
+  "requiresApp": [
+    "briefing.load (layer loading and presenting)",
+    "briefing.generate",
+    "briefing.generateTemplate",
+    "briefing.exportPdf",
+    "briefing.exportQrCard",
+    "smartImages.createShareLink",
+    "smartImages.createCurrent",
+    "smartImages.downloadCurrent",
+    "layers.*",
+    "camera.*",
+    "describe",
+    "ready",
+    "print.*",
+    "project.*"
+  ],
+  "schemas": {
+    "briefing": "/schemas/briefing-v1.schema.json",
+    "renderer": "/schemas/renderer-v1.schema.json",
+    "map": "/schemas/map-v1.schema.json",
+    "agentRecipe": "/schemas/agent-recipe-v1.schema.json",
+    "layerStyle": "/schemas/layer-style-v1.schema.json"
+  },
+  "inPage": {
+    "ready": {
+      "stability": "stable",
+      "description": "Promise that resolves once the view, basemap and the layers the address asked for have loaded. The same moment fires a gismap:ready window event and sets <html data-gismap-state=\"ready\"> (\"loading\" and \"error\" otherwise)."
+    },
+    "describe": {
+      "stability": "stable",
+      "description": "describe() returns these capabilities plus live state: layers, basemap, camera, skin, mode, briefing slide count, whether AI is configured, and open issues."
+    },
+    "layers": {
+      "stability": "stable",
+      "description": "Add, list, update, remove and zoom to data layers, and suggestStyles(id, { field }) for ranked styles computed from a field's values. add() resolves with LayerInfo once loaded; errors are GisMapError with a code."
+    },
+    "camera": {
+      "stability": "stable",
+      "description": "get(), set({ center, zoom | scale, heading, tilt }), fitTo(layer | \"layers\" | [west, south, east, north])."
+    },
+    "briefing": {
+      "stability": "stable"
+    },
+    "queries": {
+      "stability": "stable"
+    },
+    "sources": {
+      "stability": "stable"
+    },
+    "smartImages": {
+      "stability": "stable"
+    },
+    "application": {
+      "stability": "experimental",
+      "description": "Dashboard layout runtime. runTool(id, input) runs the tools listed under tools."
+    },
+    "getProject": {
+      "stability": "stable",
+      "description": "The current project as saved in a .gis file."
+    },
+    "events": {
+      "stability": "experimental",
+      "description": "The app's internal event bus; topics may change."
+    },
+    "exportData": {
+      "stability": "experimental"
+    },
+    "getConnections": {
+      "stability": "experimental"
+    },
+    "map": {
+      "stability": "experimental",
+      "description": "The ArcGIS Maps SDK Map. An escape hatch: prefer layers.*."
+    },
+    "view": {
+      "stability": "experimental",
+      "description": "The ArcGIS Maps SDK SceneView (always 3D). An escape hatch: prefer camera.*."
+    },
+    "GisMapError": {
+      "stability": "stable",
+      "description": "The error class thrown by the public API: { code, message, hint, details }."
+    },
+    "mapSpec": {
+      "stability": "stable",
+      "description": "load(spec) applies a map-v1 spec (returns { valid, issues, spec, ready }); fromCurrent() exports the map as one. Issues also appear in describe().state.issues."
+    },
+    "layerStyles": {
+      "stability": "experimental",
+      "description": "Reusable 2D and 3D layer styles (schemas/layer-style-v1.schema.json), as made in Tools › Cartography Lab: capture(layer) records a layer's renderer, 3D chart, filter and opacity; save(style) keeps it with the project and in the browser's style library; apply(layer, id) draws a layer with it; toMapSpec(id) and createLink(id) make a map-v1 spec and #map=json: link; toBriefing(id) makes title, flat-map and 3D slides."
+    },
+    "briefing.generateTemplate": {
+      "stability": "experimental",
+      "description": "Generate or preview filter-series, timeline, grid-atlas, or spatial-3d-chart briefing slides from up to 500 queried features on an already loaded layer. Browser session only; coverage is not guaranteed. Spatial charts draw on MapLibre (derived extrusion layers) and ArcGIS (SceneView extrude symbols) as fast display, not analytical overlap aggregation. See /skills/gismap/references/briefs.md."
+    },
+    "print": {
+      "stability": "experimental",
+      "description": "The Print Editor: branded PDFs and Smart Images. Exports wait for the map, return files and fail rather than render a blank or partial page."
+    },
+    "reports": {
+      "stability": "experimental",
+      "description": "Location Intelligence Reports in fixed sections: sections() lists them and who writes each; prompt() is the AI instruction; validate(report) checks authored sections; location({ at, report, ai, download }) inspects the place, reads every visible layer there and returns { file, report, issues, links }. See /skills/gismap/references/location-report.md."
+    },
+    "project": {
+      "stability": "experimental",
+      "description": "exportFile() returns the .gis project and exportPackage() the .gisx package, without downloading."
+    }
+  },
+  "errorCodes": {
+    "INVALID_URL": "Pass a complete https:// URL to a service, layer or file.",
+    "HTTPS_REQUIRED": "Use the https:// form of the URL; GISMap Online only loads remote data over HTTPS.",
+    "CREDENTIAL_IN_URL": "Remove the token, key or password from the URL. Only public services can be shared.",
+    "UNSUPPORTED_LAYER_TYPE": "Use one of the layer types in map.layerTypes in capabilities.json.",
+    "TOO_MANY_LAYERS": "A map holds at most 10 data layers. Remove one with layers.remove before adding another.",
+    "LAYER_LOAD_FAILED": "Check the URL in a browser with ?f=pjson appended. The service may be down, private or not a layer URL.",
+    "CORS_BLOCKED": "The publisher does not allow browser access to this service. Use another source, or download the data and add it as a file.",
+    "SERVICE_ERROR": "The service answered with an error. Check the URL, the layer number and any filter for typos.",
+    "FIELD_NOT_FOUND": "Use a field name exactly as the service lists it; sources.inspect(url) returns the fields.",
+    "INVALID_SPEC": "Fix the listed issues; the schema in capabilities.json describes every property.",
+    "NOT_READY": "Await gisMapOnline.ready before calling this.",
+    "NOT_FOUND": "Call layers.list() to see the layers on the map and their ids.",
+    "PRINT_LAYERS_NOT_LOADED": "One or more layers did not load before the timeout. Check describe().state.issues, report which layers failed, and export a partial map (allowPartial: true) only if the user agrees.",
+    "PRINT_RENDER_TIMEOUT": "The map did not reach an idle render in time. Increase timeoutMs or reduce the extent.",
+    "PRINT_CANVAS_TAINTED": "A layer or basemap blocked pixel export (CORS). Switch basemaps or report the source.",
+    "WEBGL_UNAVAILABLE": "The browser has no WebGL, so the map cannot render. In headless Chromium, launch with --use-gl=angle --use-angle=swiftshader (or --enable-unsafe-swiftshader).",
+    "UNKNOWN_TEMPLATE": "Use an id from print.templates().",
+    "SPEC_TOO_LONG": "Shorten the spec (fewer layers, no raw ArcGIS renderers) or use the compressed #map= form from mapSpec.createLink, or host the JSON and link to it with ?spec=."
+  },
+  "layerTypes": [
+    "arcgis-auto",
+    "feature",
+    "map-image",
+    "imagery",
+    "geojson",
+    "geoparquet",
+    "wms",
+    "wfs",
+    "kml",
+    "pointcloud",
+    "model",
+    "vector-tiles"
+  ],
+  "rendererTypes": [
+    "service",
+    "simple",
+    "choropleth",
+    "graduated-symbols",
+    "categories",
+    "heatmap",
+    "arcgis",
+    "auto"
+  ],
+  "breakMethods": [
+    "natural-breaks",
+    "quantile",
+    "equal-interval",
+    "auto"
+  ],
+  "ramps": [
+    "greens",
+    "blues",
+    "reds",
+    "oranges",
+    "purples",
+    "viridis",
+    "magma",
+    "red-blue-diverging",
+    "brown-teal-diverging"
+  ],
+  "basemaps": [
+    "topo-3d",
+    "navigation-3d",
+    "navigation-dark-3d",
+    "osm-3d",
+    "gray-3d",
+    "dark-gray-3d",
+    "streets-3d",
+    "streets-dark-3d",
+    "topo-vector",
+    "streets-vector",
+    "navigation",
+    "gray-vector",
+    "dark-gray-vector",
+    "osm",
+    "satellite",
+    "hybrid",
+    "usgs-imagery",
+    "usgs-imagery-topo",
+    "open-liberty",
+    "open-bright",
+    "open-positron",
+    "open-dark",
+    "open-fiord",
+    "skin"
+  ],
+  "limits": {
+    "maxLayers": 10,
+    "maxSlides": 60,
+    "qrSafeUrlLength": 2800,
+    "readableMapSpecCharacters": 8192
+  },
+  "urlParameters": {
+    "layer": "HTTPS layer or service URL; repeatable, index-aligned with layerType (max 10).",
+    "layerType": "One of layerTypes, index-aligned with layer.",
+    "basemap": "One of basemaps. Applied before the scene starts.",
+    "example": "A curated example slug.",
+    "zoom": "\"layers\" (default when no camera is given) fits the loaded data; \"none\" keeps the starting view.",
+    "center": "lon,lat in degrees; with scale= or level=.",
+    "scale": "Map scale denominator, with center.",
+    "level": "Zoom level 0-24, with center.",
+    "view": "Not supported: the scene is always 3D.",
+    "title": "Layer title; index-aligned with layer.",
+    "where": "Read-only SQL filter, such as CORN_SALES_IN_DOLLARS >= 0; index-aligned with layer.",
+    "style": "service | simple | choropleth | graduated | categories | heatmap | auto; index-aligned with layer.",
+    "field": "The field a style uses; index-aligned with layer.",
+    "classes": "Number of classes (2-9) for choropleth and graduated; index-aligned with layer.",
+    "method": "natural-breaks | quantile | equal-interval | auto (chosen from the values); index-aligned with layer.",
+    "breaks": "Comma-separated class upper bounds, such as 1000,50000,250000 (fixed classes); index-aligned with layer.",
+    "ramp": "A named ramp (see ramps); index-aligned with layer.",
+    "exclude": "Comma-separated codes to show as \"No data\", such as -1; index-aligned with layer.",
+    "color": "Hex colour for simple and graduated styles (with or without #); index-aligned with layer.",
+    "opacity": "0 to 1; index-aligned with layer.",
+    "spec": "?spec=<https URL of a CORS-enabled map-v1 JSON file>."
+  },
+  "tools": [
+    {
+      "id": "layer.add",
+      "displayName": "Add layer",
+      "description": "Add a public layer by HTTPS URL (ArcGIS REST, GeoJSON, WMS, WFS or KML) and wait until it has loaded.",
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "url"
+        ],
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "HTTPS URL of a layer, service or GeoJSON file."
+          },
+          "type": {
+            "enum": [
+              "arcgis-auto",
+              "feature",
+              "map-image",
+              "imagery",
+              "geojson",
+              "wms",
+              "wfs",
+              "kml"
+            ],
+            "description": "Layer type; arcgis-auto detects it."
+          },
+          "title": {
+            "type": "string"
+          },
+          "where": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A read-only SQL where clause on the layer's fields, such as \"POP > 1000\". null clears it."
+          },
+          "renderer": {
+            "type": "object",
+            "description": "A RendererSpec, such as { \"type\": \"choropleth\", \"field\": \"POP\", \"method\": \"auto\" }, or { \"type\": \"auto\", \"field\": \"POP\" } to let the app choose. See schemas/renderer-v1.schema.json."
+          },
+          "opacity": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "visible": {
+            "type": "boolean"
+          },
+          "ignoreServiceScaleRange": {
+            "type": "boolean",
+            "description": "Draw at every zoom level, ignoring the publisher's scale range."
+          },
+          "zoomTo": {
+            "type": "boolean",
+            "description": "Fit the view to the data; default true for the first data layer."
+          }
+        }
+      }
+    },
+    {
+      "id": "layer.remove",
+      "displayName": "Remove layer",
+      "description": "Remove a layer from the map.",
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "layer"
+        ],
+        "properties": {
+          "layer": {
+            "type": "string",
+            "description": "The layer's id (from layers.list()), service URL or title."
+          }
+        }
+      }
+    },
+    {
+      "id": "layer.update",
+      "displayName": "Update layer",
+      "description": "Change a layer's title, filter, style, opacity, visibility or scale range.",
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "layer"
+        ],
+        "properties": {
+          "layer": {
+            "type": "string",
+            "description": "The layer's id (from layers.list()), service URL or title."
+          },
+          "title": {
+            "type": "string"
+          },
+          "where": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A read-only SQL where clause on the layer's fields, such as \"POP > 1000\". null clears it."
+          },
+          "renderer": {
+            "type": "object",
+            "description": "A RendererSpec, such as { \"type\": \"choropleth\", \"field\": \"POP\", \"method\": \"auto\" }, or { \"type\": \"auto\", \"field\": \"POP\" } to let the app choose. See schemas/renderer-v1.schema.json."
+          },
+          "opacity": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "visible": {
+            "type": "boolean"
+          },
+          "ignoreServiceScaleRange": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    {
+      "id": "layer.style",
+      "displayName": "Style layer",
+      "description": "Style a layer with a RendererSpec.",
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "layer",
+          "renderer"
+        ],
+        "properties": {
+          "layer": {
+            "type": "string",
+            "description": "The layer's id (from layers.list()), service URL or title."
+          },
+          "renderer": {
+            "type": "object",
+            "description": "A RendererSpec, such as { \"type\": \"choropleth\", \"field\": \"POP\", \"method\": \"auto\" }, or { \"type\": \"auto\", \"field\": \"POP\" } to let the app choose. See schemas/renderer-v1.schema.json."
+          }
+        }
+      }
+    },
+    {
+      "id": "layer.filter",
+      "displayName": "Filter layer",
+      "description": "Show only the features matching a where clause.",
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "layer",
+          "where"
+        ],
+        "properties": {
+          "layer": {
+            "type": "string",
+            "description": "The layer's id (from layers.list()), service URL or title."
+          },
+          "where": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A read-only SQL where clause on the layer's fields, such as \"POP > 1000\". null clears it."
+          }
+        }
+      }
+    },
+    {
+      "id": "layer.suggestStyles",
+      "displayName": "Suggest styles",
+      "description": "Rank the styles that suit a field, from its values: each option has a label, a reason, its class breaks and a pinnedSpec to pass to layer.style.",
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "layer"
+        ],
+        "properties": {
+          "layer": {
+            "type": "string",
+            "description": "The layer's id (from layers.list()), service URL or title."
+          },
+          "field": {
+            "type": "string",
+            "description": "The field to style by; the most measurement-like field when omitted."
+          }
+        }
+      }
+    },
+    {
+      "id": "map.zoomToLayer",
+      "displayName": "Zoom to layer",
+      "description": "Fit the view to a layer's filtered data, or to every data layer when no layer is given.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "layer": {
+            "type": "string",
+            "description": "The layer's id (from layers.list()), service URL or title."
+          }
+        }
+      }
+    }
+  ],
+  "urlFragments": {
+    "map": "#map=json:<URI-encoded map-v1 JSON> (readable, at most 8,192 characters), or #map=z… (compressed map-v1 from mapSpec.createLink, or an app share link).",
+    "briefing": "#briefing=… briefing links; see inputs.briefingLink.",
+    "slide": "&slide=<slide id> opens a briefing at that slide."
+  },
+  "examples": {
+    "readableMapLink": "https://gismap.online/#map=json:%7B%22version%22%3A1%2C%22basemap%22%3A%22gray-vector%22%2C%22layers%22%3A%5B%7B%22url%22%3A%22https%3A%2F%2Fservices.arcgis.com%2FP3ePLMYs2RVChkJx%2FArcGIS%2Frest%2Fservices%2FCorn%2FFeatureServer%2F0%22%2C%22renderer%22%3A%7B%22type%22%3A%22choropleth%22%2C%22field%22%3A%22CORN_SALES_IN_DOLLARS%22%2C%22method%22%3A%22auto%22%2C%22ramp%22%3A%22greens%22%2C%22exclude%22%3A%5B-1%5D%7D%7D%5D%7D",
+    "styledLayerLink": "https://gismap.online/?layer=https%3A%2F%2Fservices.arcgis.com%2FP3ePLMYs2RVChkJx%2FArcGIS%2Frest%2Fservices%2FCorn%2FFeatureServer%2F0&layerType=feature&style=choropleth&field=CORN_SALES_IN_DOLLARS&method=auto&ramp=greens&exclude=-1&basemap=gray-vector"
+  },
+  "authoringCommands": [
+    {
+      "id": "source.inspect",
+      "displayName": "Inspect source",
+      "description": "Read a public ArcGIS or GeoJSON source's metadata without adding it to the map.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "url"
+        ],
+        "properties": {
+          "url": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "\\S"
+          },
+          "sample": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    {
+      "id": "layer.list",
+      "displayName": "List map layers",
+      "description": "Read the layers in the current map.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      }
+    },
+    {
+      "id": "map.camera.inspect",
+      "displayName": "Inspect map camera",
+      "description": "Read the current map camera.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      }
+    },
+    {
+      "id": "briefing.inspect",
+      "displayName": "Inspect briefing",
+      "description": "Read the current briefing document without changing it.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      }
+    },
+    {
+      "id": "briefing.validate",
+      "displayName": "Validate briefing",
+      "description": "Statically validate a briefing document; this does not verify the rendered map.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "document"
+        ],
+        "properties": {
+          "document": {
+            "type": "object"
+          }
+        }
+      }
+    }
+  ],
+  "authoringCommandSchema": "/schemas/agent-command-v1.schema.json",
+  "map": {
+    "specSchema": "/schemas/map-v1.schema.json",
+    "layerTypes": [
+      "arcgis-auto",
+      "feature",
+      "map-image",
+      "imagery",
+      "geojson",
+      "geoparquet",
+      "wms",
+      "wfs",
+      "kml",
+      "pointcloud",
+      "model",
+      "vector-tiles"
+    ],
+    "renderers": [
+      "service",
+      "simple",
+      "choropleth",
+      "graduated-symbols",
+      "categories",
+      "heatmap",
+      "arcgis",
+      "auto"
+    ],
+    "styles": [
+      "service",
+      "simple",
+      "choropleth",
+      "graduated",
+      "categories",
+      "heatmap",
+      "auto"
+    ],
+    "breakMethods": [
+      "natural-breaks",
+      "quantile",
+      "equal-interval",
+      "auto"
+    ],
+    "basemaps": [
+      "topo-3d",
+      "navigation-3d",
+      "navigation-dark-3d",
+      "osm-3d",
+      "gray-3d",
+      "dark-gray-3d",
+      "streets-3d",
+      "streets-dark-3d",
+      "topo-vector",
+      "streets-vector",
+      "navigation",
+      "gray-vector",
+      "dark-gray-vector",
+      "osm",
+      "satellite",
+      "hybrid",
+      "usgs-imagery",
+      "usgs-imagery-topo",
+      "open-liberty",
+      "open-bright",
+      "open-positron",
+      "open-dark",
+      "open-fiord",
+      "skin"
+    ],
+    "ramps": [
+      "greens",
+      "blues",
+      "reds",
+      "oranges",
+      "purples",
+      "viridis",
+      "magma",
+      "red-blue-diverging",
+      "brown-teal-diverging"
+    ],
+    "skins": [
+      "gismap",
+      "clean-light",
+      "dark-analytical",
+      "tidal-95",
+      "portolan",
+      "velvet-orbit",
+      "violet-circuit",
+      "highway",
+      "steeler",
+      "slice",
+      "wavelength",
+      "connect",
+      "trade-desk"
+    ],
+    "limits": {
+      "maxLayers": 10,
+      "readableSpecChars": 8192,
+      "qrSafeUrlLength": 2800
+    },
+    "errors": [
+      "INVALID_URL",
+      "HTTPS_REQUIRED",
+      "CREDENTIAL_IN_URL",
+      "UNSUPPORTED_LAYER_TYPE",
+      "TOO_MANY_LAYERS",
+      "LAYER_LOAD_FAILED",
+      "CORS_BLOCKED",
+      "SERVICE_ERROR",
+      "FIELD_NOT_FOUND",
+      "INVALID_SPEC",
+      "NOT_READY",
+      "NOT_FOUND",
+      "PRINT_LAYERS_NOT_LOADED",
+      "PRINT_RENDER_TIMEOUT",
+      "PRINT_CANVAS_TAINTED",
+      "WEBGL_UNAVAILABLE",
+      "UNKNOWN_TEMPLATE",
+      "SPEC_TOO_LONG"
+    ],
+    "analysisOperations": [
+      "measure",
+      "buffer",
+      "dissolve",
+      "centroid",
+      "convex-hull",
+      "envelope",
+      "simplify",
+      "voronoi",
+      "kmeans",
+      "dbscan",
+      "hexbin",
+      "random-points",
+      "nearest",
+      "select",
+      "join",
+      "count",
+      "clip",
+      "erase"
+    ]
+  },
+  "deprecated": {
+    "briefing.exportGmo": "briefing.exportProject"
+  },
+  "print": {
+    "defaultTemplate": "branded",
+    "pages": [
+      "current-view",
+      "bookmarks"
+    ],
+    "templates": [
+      {
+        "id": "branded",
+        "name": "Branded landscape",
+        "widthIn": 11,
+        "heightIn": 8.5
+      },
+      {
+        "id": "full-bleed",
+        "name": "Full-bleed map",
+        "widthIn": 11,
+        "heightIn": 8.5
+      },
+      {
+        "id": "portrait-report",
+        "name": "Portrait report",
+        "widthIn": 8.5,
+        "heightIn": 11
+      },
+      {
+        "id": "poster",
+        "name": "Poster (tabloid)",
+        "widthIn": 11,
+        "heightIn": 17
+      },
+      {
+        "id": "wall-24x36",
+        "name": "Wall map (24 × 36)",
+        "widthIn": 24,
+        "heightIn": 36
+      },
+      {
+        "id": "wall-36x36",
+        "name": "Square wall map (36 × 36)",
+        "widthIn": 36,
+        "heightIn": 36
+      },
+      {
+        "id": "field-sheet",
+        "name": "Field sheet",
+        "widthIn": 8.5,
+        "heightIn": 11
+      },
+      {
+        "id": "slide",
+        "name": "Briefing slide (16:9)",
+        "widthIn": 13.333,
+        "heightIn": 7.5
+      },
+      {
+        "id": "image-overlay",
+        "name": "Map with images",
+        "widthIn": 11,
+        "heightIn": 8.5
+      }
+    ]
+  }
+}

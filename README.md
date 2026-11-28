@@ -1,0 +1,65 @@
+# GISMap MCP
+
+Independent Python MCP server for **GISMap Online Smart Maps**. Implements the specification's Phase 1: twelve stateless tools, Streamable HTTP at `/mcp`, discovery, strict map configuration checks, and shareable links. GISMap Online performs data loading and rendering in the user's browser. No map database, dataset downloads, GIS engine, frontend source dependency or production credentials.
+
+## Run
+
+Requires Python 3.12+.
+
+```sh
+python3 -m venv .venv
+. .venv/bin/activate
+pip install -e '.[test]'
+uvicorn app.main:app --host 127.0.0.1 --port 8000 --no-access-log
+```
+
+Connect a Streamable HTTP MCP client to `http://127.0.0.1:8000/mcp`. Remote deployment should expose `https://mcp.gismap.online/mcp` through a TLS reverse proxy or Cloudflare Tunnel. Client configuration syntax varies; select HTTP transport and provide this URL.
+
+```sh
+docker compose up --build -d
+curl http://127.0.0.1:8000/health
+curl -X POST http://127.0.0.1:8000/api/v1/maps/build \
+  -H 'Content-Type: application/json' \
+  -d '{"version":1,"basemap":"gray-vector","layers":[{"type":"geojson","url":"https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/all_day.geojson"}],"camera":{"fit":"layers"}}'
+```
+
+## Tools
+
+- `gismap_describe`, `gismap_get_capabilities`, `gismap_get_examples`, `gismap_get_skill`
+- `gismap_create_map`, `gismap_add_layer`, `gismap_style_layer`, `gismap_set_view`, `gismap_create_chart`
+- `gismap_validate_config`, `gismap_generate_share_url`, `gismap_export_config`
+
+Every modification takes a complete config and returns a new config and URL. Layer indexes are zero-based. Read `gismap://schemas/map`, `gismap://schemas/layer`, and `gismap://schemas/chart` first. Additional resources expose the production manifest, capabilities and examples. A reusable `create_interactive_map` prompt guides creation.
+
+REST endpoints: `/health`, `/ready`, `/version`, `/capabilities`, `/api/v1/validate`, `/api/v1/maps/build`. POST bodies are the map-v1 object directly. MCP build errors are tool errors; validation returns a structured error code; REST build errors return HTTP 422 with a code.
+
+## Production contract
+
+The proposal's illustrative canonical schema is **not** the deployed format. This implementation uses the actual [map-v1 schema](https://gismap.online/schemas/map-v1.schema.json) directly, avoiding a lossy parallel model. For example, camera is `{ "center": [-119.5,37.2], "zoom": 5.8, "tilt": 45 }`; layer URLs are directly in `layers`; linked charts use `layer`, `dimension`, and `measure`. Arbitrary `engine` and proposed loading settings are not accepted by that contract.
+
+Public schemas and discovery snapshots were retrieved on 2026-11-28 and are bundled in `app/contracts`. JSON Schema references resolve locally and cannot cause network retrieval. Runtime discovery refreshes on demand after five minutes with ETags, keeps the last valid response on errors, and reports `stale`. First-fetch failure is explicit; bundled discovery snapshots are test/reference evidence, not silently presented as fresh production state. Schemas remain pinned for reproducibility; review contract changes before updating them.
+
+URLs use the published `#map=json:<encodeURIComponent(JSON)>` format with a conservative 8192-character total URL limit. Oversized maps return `SPEC_TOO_LONG`; export JSON instead and host it on a user-controlled CORS-enabled HTTPS service if desired. There is no silent storage or unsupported compression fallback.
+
+Results say `prepared` and `not_opened`. Schema validity does not prove real field names, CORS, data availability, successful rendering or correct analysis. The server never inspects arbitrary dataset URLs. Published browser capabilities are clearly separate from the twelve remote tools.
+
+## Deployment and boundaries
+
+The production origin is fixed in code. Live control, sessions, pairing, SQL execution, analysis, reports and briefings are intentionally outside this MVP. The server cannot modify the GISMap frontend. No OAuth is needed for the anonymous public configuration service; authenticated browser pairing and OAuth must be implemented before live access can be offered.
+
+Input is limited to 64 KiB; public layer URLs must be HTTPS without embedded credentials or sensitive query keys. Literal private hosts, unsafe filters, executable content and raw ArcGIS renderers are refused. DNS is not resolved for layer URLs because they are never fetched server-side; publishers and browser access still need user verification. Documentation requests use a fixed path allowlist, no redirects, a timeout and a 1 MB response limit. No arbitrary URL inspection endpoint is exposed.
+
+HTTP Host and Origin checks are enabled. A process-wide token bucket allows 120 initial requests and replenishes at 2/second. Add per-client rate limits and connection timeouts at the edge before public exposure; multi-worker deployments need shared limits. Disable body/access logging at the proxy. The container runs without root, writable application storage or Linux capabilities. No externally hosted endpoint has been deployed by this repository.
+
+## Tests
+
+```sh
+python -m pytest -q
+# Optional production checks (network and Chromium required):
+playwright install chromium
+GISMAP_PRODUCTION_TESTS=1 python -m pytest -m production -q
+```
+
+Tests cover MCP discovery/tool calls and HTTP initialization, URL round trips, immutable edits, input limits, unsafe URLs/filters, schema and chart references, HTTP guards and cached-manifest outages. Production browser tests use a synthetic public GeoJSON fixture served by Playwright interception, never a real user session, and run with no MCP service active.
+
+See `docs/implementation.md` for acceptance status and remaining phases.

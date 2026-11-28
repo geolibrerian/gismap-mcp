@@ -1,0 +1,100 @@
+import copy
+import json
+from urllib.parse import unquote
+import httpx
+import pytest
+from fastapi.testclient import TestClient
+from fastmcp import Client
+from app.service import ConfigError, build, validate
+from app.discovery import Discovery
+from app.main import app
+from app.mcp_server import mcp, gismap_add_layer, gismap_style_layer
+
+BASE = {"version": 1, "layers": [{"url": "https://example.com/data.geojson", "type": "geojson"}], "basemap": "gray-vector"}
+
+def test_roundtrip_and_immutable_tools():
+    original = copy.deepcopy(BASE)
+    result = gismap_add_layer(BASE, {"url": "https://example.org/second.geojson"})
+    assert json.loads(unquote(result["shareUrl"].split("json:")[1])) == result["config"]
+    assert len(result["config"]["layers"]) == 2
+    assert BASE == original
+    assert result["executionStatus"] == "not_opened"
+
+@pytest.mark.parametrize("url", ["http://example.com/a", "https://127.0.0.1/a", "https://localhost/a", "https://user:pass@example.com/a", "https://example.com/a?TOKEN=secret", "https://10.0.0.1/a", "https://[::1]/a"])
+def test_unsafe_urls(url):
+    with pytest.raises(ConfigError):
+        validate({"layers": [{"url": url}]})
+
+@pytest.mark.parametrize("change", [{"evil": True}, {"camera": {"center": [181, 0]}}, {"title": "<script>alert(1)</script>"}, {"charts": [{"type": "bar", "layer": 4, "dimension": "name"}]}, {"layers": [{"url": "https://example.com/a", "where": "1=1; DROP TABLE x"}]}])
+def test_invalid_configs(change):
+    with pytest.raises(ConfigError):
+        validate(BASE | change)
+
+def test_limits_and_unknown_layer():
+    with pytest.raises(ConfigError):
+        validate({"layers": BASE["layers"] * 11})
+    with pytest.raises(ConfigError):
+        gismap_style_layer(BASE, -1, {"type": "auto"})
+    with pytest.raises(ConfigError, match="8192"):
+        build(BASE | {"description": "🌍" * 1900})
+
+async def test_mcp_protocol():
+    async with Client(mcp) as client:
+        assert len(await client.list_tools()) == 12
+        assert len(await client.list_resources()) >= 6
+        result = await client.call_tool("gismap_create_map", {"config": BASE})
+        assert not result.is_error
+        assert result.data["executionStatus"] == "not_opened"
+
+async def test_manifest_cache_and_failure():
+    count = 0
+    async def handler(request):
+        nonlocal count
+        count += 1
+        if count == 1:
+            return httpx.Response(200, json={"manifestVersion": "1", "actions": []}, headers={"etag": "abc"})
+        assert request.headers["if-none-match"] == "abc"
+        return httpx.Response(503)
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        d = Discovery(client)
+        assert not (await d.get("manifest"))["stale"]
+        await d.get("manifest")
+        assert count == 1
+        _, data, etag = d.cache["manifest"]
+        d.cache["manifest"] = (0, data, etag)
+        assert (await d.get("manifest"))["stale"]
+
+def test_http():
+    with TestClient(app) as client:
+        assert client.get("/health").status_code == 200
+        assert client.post("/api/v1/maps/build", json=BASE).json()["shareUrl"].startswith("https://gismap.online/")
+        assert client.post("/api/v1/maps/build", json=BASE, headers={"origin": "https://evil.example"}).status_code == 403
+        assert client.post("/api/v1/maps/build", content="x" * 65537).status_code == 413
+        response = client.post("/mcp", json={"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-03-26", "capabilities": {}, "clientInfo": {"name": "test", "version": "1"}}}, headers={"accept": "application/json, text/event-stream"})
+        assert response.status_code == 200
+        assert "serverInfo" in response.text
+
+def test_chart_compatibility_and_reference():
+    result = build(BASE | {"charts": [{"type": "bar", "layer": 0, "dimension": "category"}]})
+    assert result["chartsConfigured"] == 1
+    with pytest.raises(ConfigError) as error:
+        validate(BASE | {"charts": [{"type": "bar", "layer": 2, "dimension": "category"}]})
+    assert error.value.code == "INVALID_REFERENCE"
+
+async def test_manifest_revalidation_and_invalid_initial():
+    requests = []
+    async def handler(request):
+        requests.append(request)
+        if len(requests) == 1:
+            return httpx.Response(200, json={"manifestVersion": "1", "actions": []}, headers={"etag": "v1"})
+        return httpx.Response(304)
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        d = Discovery(client)
+        await d.get("manifest")
+        _, data, etag = d.cache["manifest"]
+        d.cache["manifest"] = (0, data, etag)
+        assert not (await d.get("manifest"))["stale"]
+        assert requests[-1].headers["if-none-match"] == "v1"
+    async with httpx.AsyncClient(transport=httpx.MockTransport(lambda r: httpx.Response(200, json={}))) as client:
+        with pytest.raises(ConfigError):
+            await Discovery(client).get("manifest")
