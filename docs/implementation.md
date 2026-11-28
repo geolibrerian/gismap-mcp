@@ -12,10 +12,16 @@ The production map-v1 schema retrieved 2026-11-28 incorrectly uses the layer-for
 
 ## Remaining work
 
-- Full live-session control, authenticated pairing, OAuth, WebSockets, command permissions and workflows are later phases and have no routes/tools here.
+- Optional live-session control is implemented in 0.2.0 with external OAuth token validation, pairing, WebSockets, command permissions and an integration adapter. Production OAuth/adapter installation is still required. Workflows remain a later phase.
 - Raw ArcGIS renderers, arbitrary analysis/SQL, briefings and reports are refused in this release. Other future tools are not advertised.
 - Compression is not implemented; larger configurations remain exportable JSON with explicit instructions for user-controlled hosting.
 - Discovery refresh is lazy every five minutes, not a background scheduler. Schemas are versioned snapshots, not hot-swapped executable contracts.
 - Dataset field metadata and CORS are verified only by the browser. The MCP process fetches no user-provided URLs.
 - No deployment, DNS changes, GitHub remote or production frontend changes were performed. Docker configuration is provided but requires a Docker host for deployment testing.
 - Performance/load targets and mobile compatibility have not been benchmarked. Production tests are opt-in and use synthetic intercepted data, so they do not establish third-party dataset uptime.
+
+## 0.2.0 verification
+
+Live transport tests cover RSA-signed access tokens, issuer/audience/expiry/scope failures, OAuth protected-resource discovery, same-user pairing, client-bound sessions, replay prevention, timeouts, disconnection, session limits, expiry and a full authenticated MCP-to-WebSocket command round trip. JavaScript tests cover permission enforcement, session-owned layer isolation, duplicate IDs and explicit connection approval. The server cannot confirm production live-control readiness until an OAuth issuer and the browser-side integration are deployed.
+
+Verification for this release: 36 local Python tests, 3 JavaScript adapter tests and 2 opt-in production tests passed. The production browser test checks both Smart Map reopening and the adapter against real published API methods with synthetic intercepted data.

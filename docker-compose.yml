@@ -3,6 +3,10 @@ services:
     build: .
     ports:
       - "127.0.0.1:8000:8000"
+    environment:
+      GISMAP_ENABLE_LIVE_CONTROL: ${GISMAP_ENABLE_LIVE_CONTROL:-false}
+      GISMAP_OAUTH_ISSUER: ${GISMAP_OAUTH_ISSUER:-}
+      GISMAP_OAUTH_JWKS_URI: ${GISMAP_OAUTH_JWKS_URI:-}
     restart: unless-stopped
     read_only: true
     tmpfs:

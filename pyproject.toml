@@ -3,12 +3,12 @@ requires = ["setuptools>=75"]
 build-backend = "setuptools.build_meta"
 [project]
 name = "gismap-mcp"
-version = "0.1.0"
-description = "Stateless MCP interface to GISMap Online"
+version = "0.2.0"
+description = "Smart Maps and optional authenticated live control for GISMap Online"
 requires-python = ">=3.12"
-dependencies = ["fastmcp==2.14.7", "fastapi>=0.115,<1", "uvicorn>=0.34,<1", "httpx>=0.28,<1", "jsonschema>=4.23,<5"]
+dependencies = ["fastmcp==2.14.7", "fastapi>=0.115,<1", "uvicorn>=0.34,<1", "httpx>=0.28,<1", "jsonschema>=4.23,<5", "pydantic>=2.11,<3"]
 [project.optional-dependencies]
-test = ["pytest>=8", "pytest-asyncio>=0.25", "playwright>=1.50"]
+test = ["pytest>=8", "pytest-asyncio>=0.25", "playwright>=1.50", "PyJWT>=2.10,<3"]
 [tool.setuptools.packages.find]
 include = ["app*"]
 [tool.setuptools.package-data]

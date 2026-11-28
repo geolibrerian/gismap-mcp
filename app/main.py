@@ -1,5 +1,6 @@
 """ASGI entrypoint: uvicorn app.main:app --host 127.0.0.1 --port 8000."""
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
+import asyncio
 import time
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
@@ -7,13 +8,25 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from app import __version__
 from app.mcp_server import mcp, discovery, gismap_get_capabilities, gismap_validate_config
 from app.service import ConfigError, build, MAX_BYTES
+from app.mcp_server import settings, broker, verifier
+from app.live_api import make_router, cleanup_loop
+from starlette.middleware.cors import CORSMiddleware
 
 mcp_app = mcp.http_app(path="/mcp", stateless_http=True)
 
 @asynccontextmanager
 async def lifespan(app):
     async with mcp_app.lifespan(app):
-        yield
+        task = asyncio.create_task(cleanup_loop(broker)) if settings.enabled else None
+        try:
+            yield
+        finally:
+            if task:
+                task.cancel()
+                with suppress(asyncio.CancelledError):
+                    await task
+            for sid in list(broker.sessions):
+                await broker.close(sid)
 
 app = FastAPI(title="GISMap MCP", version=__version__, lifespan=lifespan)
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", "testserver", "mcp.gismap.online"])
@@ -42,7 +55,7 @@ async def request_guards(request: Request, call_next):
 
 @app.exception_handler(ConfigError)
 async def config_error(request, exc):
-    return JSONResponse({"error": {"code": exc.code, "message": str(exc)}}, status_code=422)
+    return JSONResponse({"error": {"code": exc.code, "message": str(exc)}}, status_code={"UNAUTHORIZED": 401, "FORBIDDEN": 403, "SESSION_UNAVAILABLE": 404, "SESSION_LIMIT": 429}.get(exc.code, 422))
 
 @app.get("/health")
 def health():
@@ -71,5 +84,10 @@ def validate_config(config: dict):
 @app.post("/api/v1/maps/build")
 def build_map(config: dict):
     return build(config)
+
+if settings.enabled:
+    app.add_middleware(CORSMiddleware, allow_origins=["https://gismap.online"],
+        allow_methods=["POST"], allow_headers=["Authorization", "Content-Type"])
+    app.include_router(make_router(broker, verifier, settings.public_url))
 
 app.mount("/", mcp_app)

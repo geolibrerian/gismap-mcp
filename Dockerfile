@@ -6,4 +6,4 @@ COPY app ./app
 RUN pip install --no-cache-dir . && useradd --uid 10001 --create-home gismap
 USER 10001
 EXPOSE 8000
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log", "--no-proxy-headers"]
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log", "--no-proxy-headers", "--ws-max-size", "32768"]

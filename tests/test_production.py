@@ -35,4 +35,33 @@ async def test_generated_map_opens_and_reopens():
             assert current["layers"][0]["renderer"]["color"] == "#3366ff"
             assert not await page.evaluate("() => gisMapOnline.mapSpec.issues()")
             await page.goto("about:blank")
+        # Exercise the integration module against the published browser API.
+        # No MCP endpoint or production frontend file is changed.
+        from pathlib import Path
+        await page.goto(url, wait_until="domcontentloaded", timeout=60000)
+        await page.wait_for_function("window.gisMapOnline && document.documentElement.dataset.gismapState === 'ready'", timeout=120000)
+        adapter_source = (Path(__file__).parents[1] / "browser" / "adapter.mjs").read_text()
+        result = await page.evaluate("""async source => {
+            const moduleUrl = URL.createObjectURL(new Blob([source], {type: 'text/javascript'}));
+            const {createCommandExecutor} = await import(moduleUrl);
+            URL.revokeObjectURL(moduleUrl);
+            const api = gisMapOnline;
+            const executor = createCommandExecutor(api, ['map:read', 'map:write']);
+            const existing = String(api.layers.list()[0].id);
+            const command = (id, action, args = {}) => ({type:'command', id, action, arguments:args});
+            const privateAttempt = await executor.execute(command('private', 'layer.remove', {layer:existing}));
+            const added = await executor.execute(command('add', 'layer.add', {url:'https://example.com/mcp-test-3.geojson', type:'geojson'}));
+            const listed = await executor.execute(command('list', 'layer.list'));
+            const owned = listed.result.ids[0];
+            const styled = await executor.execute(command('style', 'layer.style', {layer:owned, renderer:{type:'simple', color:'#ff6633'}}));
+            const removed = await executor.execute(command('remove', 'layer.remove', {layer:owned}));
+            executor.stop();
+            return {privateAttempt, added, listed, styled, removed, remaining:api.layers.list().length};
+        }""", adapter_source)
+        assert result['privateAttempt']['status'] == 'error', result
+        assert result['added']['status'] == 'success', result
+        assert len(result['listed']['result']['ids']) == 1, result
+        assert result['styled']['status'] == 'success', result
+        assert result['removed']['status'] == 'success', result
+        assert result['remaining'] == 2, result
         await browser.close()

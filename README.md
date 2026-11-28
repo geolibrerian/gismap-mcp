@@ -1,6 +1,6 @@
 # GISMap MCP
 
-Independent Python MCP server for **GISMap Online Smart Maps**. Implements the specification's Phase 1: twelve stateless tools, Streamable HTTP at `/mcp`, discovery, strict map configuration checks, and shareable links. GISMap Online performs data loading and rendering in the user's browser. No map database, dataset downloads, GIS engine, frontend source dependency or production credentials.
+Independent Python MCP server for **GISMap Online Smart Maps**. Includes the specification's Phase 1: twelve stateless tools, Streamable HTTP at `/mcp`, discovery, strict map configuration checks, and shareable links. GISMap Online performs data loading and rendering in the user's browser. No map database, dataset downloads, GIS engine, frontend source dependency or production credentials.
 
 ## Run
 
@@ -45,7 +45,7 @@ Results say `prepared` and `not_opened`. Schema validity does not prove real fie
 
 ## Deployment and boundaries
 
-The production origin is fixed in code. Live control, sessions, pairing, SQL execution, analysis, reports and briefings are intentionally outside this MVP. The server cannot modify the GISMap frontend. No OAuth is needed for the anonymous public configuration service; authenticated browser pairing and OAuth must be implemented before live access can be offered.
+The production origin is fixed in code. Live control is disabled by default. SQL execution, analysis, reports and briefings remain outside this release. The server cannot modify the GISMap frontend. The default configuration service remains anonymous. Optional live control requires an external OAuth authorization server, verified user tokens, explicit browser approval and the integration adapter; see `docs/live-control.md`.
 
 Input is limited to 64 KiB; public layer URLs must be HTTPS without embedded credentials or sensitive query keys. Literal private hosts, unsafe filters, executable content and raw ArcGIS renderers are refused. DNS is not resolved for layer URLs because they are never fetched server-side; publishers and browser access still need user verification. Documentation requests use a fixed path allowlist, no redirects, a timeout and a 1 MB response limit. No arbitrary URL inspection endpoint is exposed.
 
@@ -55,6 +55,7 @@ HTTP Host and Origin checks are enabled. A process-wide token bucket allows 120 
 
 ```sh
 python -m pytest -q
+node --test browser/adapter.test.mjs
 # Optional production checks (network and Chromium required):
 playwright install chromium
 GISMAP_PRODUCTION_TESTS=1 python -m pytest -m production -q
@@ -63,3 +64,9 @@ GISMAP_PRODUCTION_TESTS=1 python -m pytest -m production -q
 Tests cover MCP discovery/tool calls and HTTP initialization, URL round trips, immutable edits, input limits, unsafe URLs/filters, schema and chart references, HTTP guards and cached-manifest outages. Production browser tests use a synthetic public GeoJSON fixture served by Playwright interception, never a real user session, and run with no MCP service active.
 
 See `docs/implementation.md` for acceptance status and remaining phases.
+
+## Optional live control (0.2.0)
+
+Adds an OAuth-protected MCP interface with `gismap_pair_session`, `gismap_live_command` and `gismap_revoke_session`, an in-memory session broker, authenticated WebSocket transport and a separately integrated browser adapter. Enable only after configuring your identity provider and integrating the adapter into GISMap's explicit AI Agent Connection UI. The production frontend has not been changed and live control is not currently deployed.
+
+See `docs/live-control.md` for configuration, pairing, permission boundaries, transport messages and operating limits. Use one Uvicorn worker; sessions are process-local. Existing stateless tools and links continue to work with live control disabled.
