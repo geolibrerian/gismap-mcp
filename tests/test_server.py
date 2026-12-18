@@ -104,3 +104,18 @@ def test_get_mcp_is_refused_not_held_open():
     response = TestClient(app).get("/mcp", headers={"Accept": "text/event-stream"})
     assert response.status_code == 405
     assert response.headers["allow"] == "POST"
+
+def test_browser_get_mcp_redirects_to_landing_page():
+    response = TestClient(app).get("/mcp", headers={"Accept": "text/html,application/xhtml+xml,*/*;q=0.8"}, follow_redirects=False)
+    assert response.status_code == 302 and response.headers["location"] == "/"
+
+def test_landing_page_lists_every_registered_tool():
+    import asyncio
+    response = TestClient(app).get("/")
+    assert response.status_code == 200 and response.headers["content-type"].startswith("text/html")
+    assert "script-src 'sha256-" in response.headers["content-security-policy"]
+    assert "https://mcp.gismap.online/mcp" in response.text
+    for name in asyncio.run(mcp.get_tools()):
+        assert f"<code>{name}</code>" in response.text
+    assert "Disallow: /mcp" in TestClient(app).get("/robots.txt").text
+    assert "<loc>https://mcp.gismap.online/</loc>" in TestClient(app).get("/sitemap.xml").text
