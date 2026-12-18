@@ -17,7 +17,7 @@ The production map-v1 schema (retrieved 2026-11-28, still so on 2026-12-17) inco
 - Compression is not implemented; larger configurations remain exportable JSON with explicit instructions for user-controlled hosting.
 - Discovery refresh is lazy every five minutes, not a background scheduler. Schemas are versioned snapshots, not hot-swapped executable contracts.
 - Dataset field metadata and CORS are verified only by the browser. The MCP process fetches no user-provided URLs.
-- No deployment, DNS changes, GitHub remote or production frontend changes were performed. Docker configuration is provided but requires a Docker host for deployment testing.
+- No deployment, DNS changes, GitHub remote or production frontend changes were performed. Production deployment is a Docker container on the GISMap SI VM; see docs/deploy-si-vm.md.
 - Performance/load targets and mobile compatibility have not been benchmarked. Production tests are opt-in and use synthetic intercepted data, so they do not establish third-party dataset uptime.
 
 ## 0.2.0 verification

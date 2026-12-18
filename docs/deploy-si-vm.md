@@ -1,63 +1,83 @@
 # Deploying on the GISMap SI VM
 
-The GISMap Online MCP server runs on the GISMap SI VM (`GIS-Map-SI`, Ubuntu 24.04) as its own
-systemd service. It shares the machine and the VM-local `cloudflared`, and nothing else: no SI
-container, database, Compose project, credentials or Docker socket. It only fetches fixed
-`gismap.online` documentation paths and never fetches user-supplied URLs.
+The GISMap Online MCP server runs on the GISMap SI VM (`GIS-Map-SI`, Ubuntu 24.04) as a Docker
+container, built on the VM the same way GISMap SI's `deploy-vm` builds its services. It is its own
+Compose project, `gismap-mcp`. It shares the Docker daemon and the VM-local `cloudflared` with SI,
+and nothing else: no SI container, compose file, network, volume, env file or credentials. It only
+fetches fixed `gismap.online` documentation paths and never fetches user-supplied URLs.
 
 | Item | Value |
 |---|---|
-| Service | `gismap-mcp.service`, user `gismap-mcp` (system, no login) |
-| Code | `/opt/gismap-mcp/releases/<commit>/` (own venv), `/opt/gismap-mcp/current` symlink |
-| Config | `/etc/gismap-mcp/config.env` (no secrets) |
-| Listen | `127.0.0.1:8095` only |
+| Image | `gismap-mcp:portal-<7-char commit>`, built on the VM from `/opt/gismap-mcp/source` |
+| Container | `gismap-mcp`, Compose project `gismap-mcp` |
+| Compose file | `/opt/gismap-mcp/compose.yaml` (copied from `deploy/compose.yaml`), tag in `/opt/gismap-mcp/.env` |
+| Config | `/opt/gismap-mcp/config/mcp.env` (empty; no secrets needed) |
+| Listen | `127.0.0.1:8095` on the host only |
 | Public | `https://mcp.gismap.online/mcp` via the existing tunnel |
-| Limits | 256 MB soft / 512 MB hard, 1 CPU, 64 tasks |
-| Drift check | `gismap-mcp-contracts.timer`, hourly |
+| Limits | 512 MB memory (256 MB reservation), 1 CPU, 64 pids, read-only root, no capabilities |
+| Logs | `docker logs gismap-mcp` (json-file, 3 × 10 MB) |
+| Drift check | `gismap-mcp-contracts.timer`, hourly, runs inside the container |
+| Deploy tool | `/opt/gismap-mcp/bin/deploy.sh` |
 
 Ports already used by SI on this VM: 8000 (API), 8080 (Koop), 8090 (feature service), 3900 (Garage).
 
 ## 1. Preflight (read-only)
 
 ```bash
-cat /etc/os-release | head -2
-python3 --version            # needs 3.12+; Ubuntu 24.04 ships 3.12
-free -h; df -h /opt; nproc
-sudo ss -lntp | grep -E ':(8095)\b' || echo "8095 free"
-systemctl is-active cloudflared
+docker --version && docker compose version
+free -h; df -h /var/lib/docker /opt
+sudo ss -lntp | grep -E ':8095\b' || echo "8095 free"
 systemctl show cloudflared -p ExecStart --value
-sudo test -f /etc/cloudflared/config.yml && echo "locally managed tunnel" || echo "probably remotely managed (token)"
 ```
 
 If `ExecStart` contains `--token`, the tunnel is remotely managed and routes are added in the
 Cloudflare dashboard. If it reads `/etc/cloudflared/config.yml`, routes live in that file.
 
-If `python3 -m venv` fails, install `python3-venv` (`sudo apt install python3.12-venv`).
+## 2. Repository access
 
-## 2. Install / upgrade
+The repository is private. GitHub deploy keys are per repository, so SI's key cannot be reused.
+`deploy.sh` runs git as root, so the key belongs to root:
 
 ```bash
-sudo git clone https://github.com/geolibrerian/gismap-mcp.git /opt/gismap-mcp/source
+sudo ssh-keygen -t ed25519 -N '' -C gismap-mcp-deploy -f /root/.ssh/gismap_mcp_deploy
+sudo tee -a /root/.ssh/config >/dev/null <<'EOF'
+Host github-gismap-mcp
+  HostName github.com
+  User git
+  IdentityFile /root/.ssh/gismap_mcp_deploy
+  IdentitiesOnly yes
+EOF
+sudo cat /root/.ssh/gismap_mcp_deploy.pub
+```
+
+Add the public key under the repository's Settings → Deploy keys, read-only.
+
+## 3. First install
+
+```bash
+sudo install -d -m 0755 /opt/gismap-mcp
+sudo GIT_SSH_COMMAND='ssh -o StrictHostKeyChecking=accept-new' \
+  git clone git@github-gismap-mcp:geolibrerian/gismap-mcp.git /opt/gismap-mcp/source
 sudo /opt/gismap-mcp/source/deploy/deploy.sh origin/main
 ```
 
-Upgrades: `sudo /opt/gismap-mcp/current/deploy/deploy.sh origin/main` (the copy in `source/` is
-never checked out, so it would stay at the first clone's version).
-
-If the repository is private, clone it with a read-only deploy key instead (as SI does), or set
-`GISMAP_MCP_REPO` to an SSH URL. `deploy.sh` builds a fresh release and venv, installs the units,
-restarts only `gismap-mcp`, checks `/health`, and restores the previous release if that fails.
+`deploy.sh` checks the port, builds `gismap-mcp:portal-<commit>` from exactly that commit (via
+`git archive`, not the working tree), writes the tag to `.env`, runs `docker compose up -d`, and
+waits for `/health` on the new image. If the check fails it restores the previous tag. It then
+installs the drift-check timer and a copy of itself at `/opt/gismap-mcp/bin/deploy.sh`, and keeps
+the three newest images.
 
 Local checks:
 
 ```bash
-curl -fsS http://127.0.0.1:8095/health
-curl -fsS http://127.0.0.1:8095/ready
-curl -fsS http://127.0.0.1:8095/version
-sudo systemd-analyze security gismap-mcp
+sudo /opt/gismap-mcp/bin/deploy.sh status
+curl -fsS http://127.0.0.1:8095/health; curl -fsS http://127.0.0.1:8095/version
+curl -s -H 'Host: mcp.gismap.online' -H 'Content-Type: application/json' \
+  -H 'Accept: application/json, text/event-stream' http://127.0.0.1:8095/mcp \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | grep -o '"name":"gismap_[a-z_]*"' | wc -l   # 12
 ```
 
-## 3. Tunnel route
+## 4. Tunnel route
 
 Add one hostname to the existing tunnel. Do not change SI routes.
 
@@ -73,7 +93,7 @@ hostnames → Add: subdomain `mcp`, domain `gismap.online`, service `HTTP`, URL 
 ```
 
 then `sudo cloudflared tunnel route dns <tunnel-name> mcp.gismap.online` and
-`sudo systemctl restart cloudflared`.
+`sudo systemctl restart cloudflared` (this briefly drops SI's routes too).
 
 Keep the original `Host` header (no `httpHostHeader`): the server only accepts `mcp.gismap.online`,
 `localhost` and `127.0.0.1`.
@@ -81,26 +101,29 @@ Keep the original `Host` header (no `httpHostHeader`): the server only accepts `
 Edge settings for `mcp.gismap.online`:
 
 - Cache rule: bypass cache for the whole hostname.
-- Rate limiting rule, e.g. 60 requests/minute per IP on `/mcp`.
+- Rate limiting rule, e.g. 60 requests/minute per IP on `/mcp`. Required: the in-process limiter
+  is a single shared bucket.
 - No Cloudflare Access or browser challenge in front of `/mcp`; MCP clients cannot solve them.
 
-## 4. Verify from off the VM
+## 5. Verify from off the VM
 
 ```bash
 curl -fsS https://mcp.gismap.online/health
-npx @modelcontextprotocol/inspector   # transport: Streamable HTTP, URL https://mcp.gismap.online/mcp, connection type "Via Proxy"
+npx @modelcontextprotocol/inspector   # Streamable HTTP, https://mcp.gismap.online/mcp, connection type "Via Proxy"
 ```
 
 Use Inspector's proxy mode: the server refuses browser `Origin`s other than gismap.online, so a
-direct browser connection gets 403. Then call `gismap_create_map` and open the returned `shareUrl` in a browser.
+direct browser connection gets 403. Then call `gismap_create_map` and open the returned `shareUrl`.
 
 ## Operations
 
-- Logs: `journalctl -u gismap-mcp -f` (access logging is off).
-- Contract drift: `systemctl status gismap-mcp-contracts` / `journalctl -u gismap-mcp-contracts`.
-  A failed unit means gismap.online changed a schema or capability file. Run
-  `deploy/check-contracts` in the repo, copy the new files into `app/contracts`, run the tests,
-  release.
-- Rollback: `sudo /opt/gismap-mcp/current/deploy/rollback.sh [commit]`.
-- Withdraw: remove the `mcp` public hostname, then `sudo systemctl disable --now gismap-mcp`.
-  Neither touches SI.
+- Upgrade: `sudo /opt/gismap-mcp/bin/deploy.sh origin/main` (or any ref or tag).
+- Roll back: `sudo /opt/gismap-mcp/bin/deploy.sh rollback`.
+- Status and history: `sudo /opt/gismap-mcp/bin/deploy.sh status`.
+- Logs: `docker logs -f gismap-mcp` (access logging is off).
+- Contract drift: a failed `gismap-mcp-contracts` unit (`systemctl --failed`,
+  `journalctl -u gismap-mcp-contracts`) means gismap.online changed a schema or capability file.
+  In the repo, run `python -m app.check_contracts`, copy the new files into `app/contracts`, run
+  the tests, release.
+- Withdraw: remove the `mcp` public hostname, then
+  `docker compose --project-directory /opt/gismap-mcp down`. Neither touches SI.
