@@ -31,7 +31,7 @@ curl -X POST http://127.0.0.1:8095/api/v1/maps/build \
 
 Every modification takes a complete config and returns a new config and URL. Layer indexes are zero-based. Read `gismap://schemas/map`, `gismap://schemas/layer`, and `gismap://schemas/chart` first. Additional resources expose the production manifest, capabilities and examples. A reusable `create_interactive_map` prompt guides creation.
 
-REST endpoints: `/health`, `/ready`, `/version`, `/capabilities`, `/api/v1/validate`, `/api/v1/maps/build`. POST bodies are the map-v1 object directly. MCP build errors are tool errors; validation returns a structured error code; REST build errors return HTTP 422 with a code.
+`GET /` is a landing page (setup for Claude, Claude Code, VS Code and Cursor; tool list rendered from the live registry; example prompts; privacy facts), with `/robots.txt` and `/sitemap.xml`. A browser that opens `/mcp` is redirected there; MCP clients still get 405. REST endpoints: `/health`, `/ready`, `/version`, `/capabilities`, `/api/v1/validate`, `/api/v1/maps/build`. POST bodies are the map-v1 object directly. MCP build errors are tool errors; validation returns a structured error code; REST build errors return HTTP 422 with a code.
 
 ## Production contract
 
