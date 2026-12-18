@@ -1,82 +1,118 @@
 #!/usr/bin/env bash
-# Install or upgrade the GISMap Online MCP server on the GISMap SI VM.
+# Build-on-the-VM deployment for the GISMap Online MCP server, in the style of
+# GISMap SI's deploy-vm but in its own Compose project (gismap-mcp).
 #
-#   sudo deploy/deploy.sh [git-ref]        # default: origin/main
+#   sudo deploy.sh [git-ref]      # default origin/main: build gismap-mcp:portal-<commit>, swap, check
+#   sudo deploy.sh rollback       # go back to the tag deployed before the current one
+#   sudo deploy.sh status
 #
-# First install: run it from a fresh clone. Afterwards run the installed copy,
-# /opt/gismap-mcp/current/deploy/deploy.sh, which is replaced by each release.
+# Install a copy rather than running it from the checkout it updates:
+#   sudo install -m 0755 /opt/gismap-mcp/source/deploy/deploy.sh /opt/gismap-mcp/bin/deploy.sh
 #
-# Each release gets its own directory and venv under /opt/gismap-mcp/releases;
-# /opt/gismap-mcp/current points at the live one. Touches nothing of GISMap SI.
+# Touches nothing of GISMap SI: no SI container, compose file, network or volume.
 set -Eeuo pipefail
 
-root=/opt/gismap-mcp
+root="${GISMAP_MCP_ROOT:-/opt/gismap-mcp}"
 source_dir="$root/source"
-repo="${GISMAP_MCP_REPO:-https://github.com/geolibrerian/gismap-mcp.git}"
-ref="${1:-origin/main}"
+compose_file="$root/compose.yaml"
+env_file="$root/.env"
+history="$root/deployment-history.log"
+health_url="http://127.0.0.1:8095/health"
 port=8095
-python="${PYTHON:-python3}"
 
 die() { echo "deploy: $*" >&2; exit 1; }
+say() { echo "deploy: $*"; }
 [[ $EUID -eq 0 ]] || die "run with sudo"
-"$python" -c 'import sys; sys.exit(sys.version_info < (3, 12))' || die "Python 3.12+ required"
+command -v docker >/dev/null || die "docker not found"
+docker compose version >/dev/null 2>&1 || die "docker compose plugin not found"
 
-# Refuse to start if something other than us already holds the port.
-if ss -Hltn "sport = :$port" | grep -q . && ! systemctl is-active --quiet gismap-mcp; then
+compose() { docker compose --project-directory "$root" -f "$compose_file" "$@"; }
+current_tag() { sed -n 's/^GISMAP_MCP_TAG=//p' "$env_file" 2>/dev/null || true; }
+
+wait_healthy() {
+  local expected="$1"
+  for _ in $(seq 1 30); do
+    if curl -fsS --max-time 3 "$health_url" >/dev/null 2>&1 &&
+       [[ "$(docker inspect -f '{{.Config.Image}}' gismap-mcp 2>/dev/null)" == "gismap-mcp:$expected" ]]; then
+      return 0
+    fi
+    sleep 1
+  done
+  return 1
+}
+
+# Switch the running container to an already built tag; restore the previous one on failure.
+switch_to() {
+  local tag="$1" previous; previous="$(current_tag)"
+  docker image inspect "gismap-mcp:$tag" >/dev/null 2>&1 || die "no image gismap-mcp:$tag"
+  [[ -f "$env_file" ]] && cp "$env_file" "$env_file.bak"
+  [[ -f "$compose_file" ]] && cp "$compose_file" "$compose_file.bak"
+  cp "$build_compose" "$compose_file"
+  printf 'GISMAP_MCP_TAG=%s\n' "$tag" > "$env_file"
+  compose up -d --remove-orphans
+  if wait_healthy "$tag"; then
+    echo "$(date -Is) $tag ${2:-}" >> "$history"
+    say "live at gismap-mcp:$tag"
+    curl -fsS --max-time 15 http://127.0.0.1:8095/ready && echo || say "/ready not ready (gismap.online unreachable?); service is up"
+    return 0
+  fi
+  echo "deploy: gismap-mcp:$tag failed its health check" >&2
+  docker logs --tail 40 gismap-mcp >&2 || true
+  if [[ -n "$previous" && "$previous" != "$tag" && -f "$env_file.bak" ]]; then
+    mv "$env_file.bak" "$env_file"; [[ -f "$compose_file.bak" ]] && mv "$compose_file.bak" "$compose_file"
+    compose up -d --remove-orphans
+    wait_healthy "$previous" && die "restored gismap-mcp:$previous" || die "restore of $previous also failed"
+  fi
+  die "no previous tag to restore"
+}
+
+case "${1:-origin/main}" in
+  status)
+    say "tag: $(current_tag)"; compose ps; tail -n 5 "$history" 2>/dev/null || true; exit 0 ;;
+  rollback)
+    now="$(current_tag)"
+    target="$(awk '{print $2}' "$history" 2>/dev/null | grep -vx "$now" | tail -n 1)"
+    [[ -n "$target" ]] || die "no earlier deployment in $history"
+    build_compose="$compose_file.bak"; [[ -f "$build_compose" ]] || build_compose="$compose_file"
+    tmp_compose="$(mktemp)"; cp "$build_compose" "$tmp_compose"; build_compose="$tmp_compose"
+    switch_to "$target" "(rollback)"; rm -f "$tmp_compose"; exit 0 ;;
+esac
+ref="${1:-origin/main}"
+
+# Refuse to start if something other than our container holds the port.
+if ss -Hltn "sport = :$port" | grep -q . && ! docker ps -q --filter name='^gismap-mcp$' | grep -q .; then
   die "port $port is in use by another process"
 fi
 
-id gismap-mcp &>/dev/null || useradd --system --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin gismap-mcp
-install -d -m 0755 "$root" "$root/releases"
-install -d -m 0750 -g gismap-mcp /etc/gismap-mcp
+install -d -m 0755 "$root" "$root/bin"
+install -d -m 0750 "$root/config"
+[[ -f "$root/config/mcp.env" ]] || install -m 0640 /dev/null "$root/config/mcp.env"
+[[ -d "$source_dir/.git" ]] || die "clone the repository to $source_dir first (see docs/deploy-si-vm.md)"
 
-if [[ -d "$source_dir/.git" ]]; then
-  git -C "$source_dir" fetch --quiet --tags origin
+git -C "$source_dir" fetch --quiet --tags origin
+commit="$(git -C "$source_dir" rev-parse --short=7 "$ref^{commit}")"
+tag="portal-$commit"
+
+# Build from exactly that commit, not the checkout's working tree.
+ctx="$(mktemp -d)"; trap 'rm -rf "$ctx"' EXIT
+git -C "$source_dir" archive "$commit" | tar -x -C "$ctx"
+if docker image inspect "gismap-mcp:$tag" >/dev/null 2>&1; then
+  say "image gismap-mcp:$tag already built"
 else
-  git clone --quiet "$repo" "$source_dir"
+  say "building gismap-mcp:$tag"
+  docker build --quiet --label "org.opencontainers.image.revision=$commit" -t "gismap-mcp:$tag" "$ctx" >/dev/null
 fi
-commit="$(git -C "$source_dir" rev-parse --short=12 "$ref^{commit}")"
-release="$root/releases/$commit"
+build_compose="$ctx/deploy/compose.yaml"
+switch_to "$tag" "(from $ref)"
 
-if [[ ! -d "$release" ]]; then
-  tmp="$release.tmp"; rm -rf "$tmp"
-  git -C "$source_dir" archive "$commit" | { mkdir -p "$tmp"; tar -x -C "$tmp"; }
-  "$python" -m venv "$tmp/.venv"
-  "$tmp/.venv/bin/pip" install --quiet --no-cache-dir --upgrade pip
-  "$tmp/.venv/bin/pip" install --quiet --no-cache-dir "$tmp"
-  chown -R root:root "$tmp"; chmod -R go-w "$tmp"
-  mv "$tmp" "$release"
-fi
-
-[[ -f /etc/gismap-mcp/config.env ]] || install -m 0640 -g gismap-mcp "$release/deploy/config.env.example" /etc/gismap-mcp/config.env
-for unit in gismap-mcp.service gismap-mcp-contracts.service gismap-mcp-contracts.timer; do
-  install -m 0644 "$release/deploy/$unit" "/etc/systemd/system/$unit"
+# Hourly drift check, run inside the live container.
+for unit in gismap-mcp-contracts.service gismap-mcp-contracts.timer; do
+  install -m 0644 "$ctx/deploy/$unit" "/etc/systemd/system/$unit"
 done
-
-previous="$(readlink -f "$root/current" 2>/dev/null || true)"
-ln -sfn "$release" "$root/current.new" && mv -T "$root/current.new" "$root/current"
+install -m 0755 "$ctx/deploy/deploy.sh" "$root/bin/deploy.sh"
 systemctl daemon-reload
-systemctl enable --quiet gismap-mcp
 systemctl enable --quiet --now gismap-mcp-contracts.timer
-systemctl restart gismap-mcp
 
-for _ in $(seq 1 20); do
-  curl -fsS "http://127.0.0.1:$port/health" >/dev/null 2>&1 && break
-  sleep 1
-done
-if ! curl -fsS "http://127.0.0.1:$port/health" >/dev/null; then
-  echo "deploy: health check failed" >&2
-  journalctl -u gismap-mcp -n 40 --no-pager >&2 || true
-  if [[ -n "$previous" && "$previous" != "$release" ]]; then
-    ln -sfn "$previous" "$root/current.new" && mv -T "$root/current.new" "$root/current"
-    systemctl restart gismap-mcp
-    die "rolled back to $(basename "$previous")"
-  fi
-  die "no previous release to roll back to"
-fi
-
-echo "$(date -Is) deployed $commit (from $ref)" >> "$root/deployment-history.log"
-# Keep the five newest releases, never the live one.
-ls -1dt "$root"/releases/*/ | sed 's:/$::' | grep -v "\.tmp$" | grep -vx "$release" | tail -n +5 | xargs -r rm -rf
-echo "deploy: live at $commit"
-curl -fsS "http://127.0.0.1:$port/ready" || echo "deploy: /ready not ready (gismap.online unreachable?); service is up"
+# Keep the three newest images, never the live one.
+docker image ls gismap-mcp --format '{{.Tag}}' | grep -vx "$tag" | tail -n +3 \
+  | xargs -r -I{} docker image rm "gismap-mcp:{}" >/dev/null 2>&1 || true

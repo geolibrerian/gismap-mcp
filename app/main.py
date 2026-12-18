@@ -1,5 +1,6 @@
 """ASGI entrypoint: uvicorn app.main:app --host 127.0.0.1 --port 8095."""
 from contextlib import asynccontextmanager, suppress
+import os
 import asyncio
 import time
 from fastapi import FastAPI, Request
@@ -75,7 +76,7 @@ async def ready():
 
 @app.get("/version")
 def version():
-    return {"version": __version__}
+    return {"version": __version__, "build": os.environ.get("GISMAP_MCP_BUILD")}
 
 @app.get("/capabilities")
 async def capabilities():

@@ -1,0 +1,33 @@
+# Production Compose file for the GISMap Online MCP server on the GISMap SI VM.
+# Its own project (gismap-mcp) and network: no SI container, volume, network or
+# env file is referenced. deploy.sh copies this to /opt/gismap-mcp/compose.yaml
+# and writes the image tag to /opt/gismap-mcp/.env.
+name: gismap-mcp
+services:
+  mcp:
+    image: gismap-mcp:${GISMAP_MCP_TAG:?Set GISMAP_MCP_TAG in /opt/gismap-mcp/.env}
+    container_name: gismap-mcp
+    env_file:
+      - /opt/gismap-mcp/config/mcp.env   # created empty by deploy.sh; no secrets needed
+    environment:
+      GISMAP_MCP_BUILD: ${GISMAP_MCP_TAG}
+      GISMAP_ENABLE_LIVE_CONTROL: "false"
+    ports:
+      # Loopback only: the VM-local cloudflared is the sole client.
+      # Taken by SI on this VM: 8000 (API), 8080 (Koop), 8090 (feature service).
+      - "127.0.0.1:8095:8095"
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 512m
+    mem_reservation: 256m
+    cpus: 1
+    pids_limit: 64
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"

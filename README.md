@@ -45,7 +45,7 @@ Results say `prepared` and `not_opened`. Schema validity does not prove real fie
 
 ## Deployment and boundaries
 
-Production runs on the GISMap SI VM as an independent systemd service on `127.0.0.1:8095`, published through the VM's existing Cloudflare Tunnel as `https://mcp.gismap.online/mcp`. See [docs/deploy-si-vm.md](docs/deploy-si-vm.md) for preflight, `deploy/deploy.sh`, the tunnel route and rollback. `deploy/check-contracts` (also an hourly systemd timer) reports when gismap.online's schemas or capabilities drift from the bundled snapshots. `GET /mcp` returns 405: the server is stateless and never pushes messages.
+Production runs on the GISMap SI VM as a Docker container (`gismap-mcp:portal-<commit>`, built on the VM) in its own Compose project, `gismap-mcp`, published on `127.0.0.1:8095` and through the VM's existing Cloudflare Tunnel as `https://mcp.gismap.online/mcp`. It shares no container, network, volume or env file with GISMap SI. See [docs/deploy-si-vm.md](docs/deploy-si-vm.md) for preflight, `deploy/deploy.sh`, the tunnel route and rollback. `python -m app.check_contracts` (also an hourly systemd timer that runs it inside the container) reports when gismap.online's schemas or capabilities drift from the bundled snapshots. `GET /mcp` returns 405: the server is stateless and never pushes messages.
 
 
 The production origin is fixed in code. Live control is disabled by default. SQL execution, analysis, reports and briefings remain outside this release. The server cannot modify the GISMap frontend. The default configuration service remains anonymous. Optional live control requires an external OAuth authorization server, verified user tokens, explicit browser approval and the integration adapter; see `docs/live-control.md`.
