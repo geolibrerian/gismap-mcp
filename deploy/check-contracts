@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Compare the bundled production contracts with what gismap.online serves now.
+# Exit 0: identical. Exit 1: drift (review, copy, rerun tests, release). Exit 2: fetch failed.
+#   deploy/check-contracts [contracts-dir]
+set -uo pipefail
+dir="${1:-$(dirname "$0")/../app/contracts}"
+tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
+status=0
+check() {
+  local name="$1" url="$2"
+  if ! curl -fsS --max-time 15 --max-filesize 2000000 -o "$tmp/$name" "$url"; then
+    echo "FETCH FAILED  $name"; status=2; return
+  fi
+  if cmp -s "$dir/$name" "$tmp/$name"; then
+    echo "same          $name"
+  else
+    echo "DRIFT         $name"
+    diff <(python3 -m json.tool --sort-keys "$dir/$name") <(python3 -m json.tool --sort-keys "$tmp/$name") | sed 's/^/    /' | head -40
+    [[ $status -eq 0 ]] && status=1
+  fi
+}
+for s in map-v1 renderer-v1 briefing-v1; do check "$s.schema.json" "https://gismap.online/schemas/$s.schema.json"; done
+check manifest.json https://gismap.online/api/manifest.json
+check capabilities.json https://gismap.online/api/capabilities.json
+exit $status

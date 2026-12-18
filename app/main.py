@@ -1,4 +1,4 @@
-"""ASGI entrypoint: uvicorn app.main:app --host 127.0.0.1 --port 8000."""
+"""ASGI entrypoint: uvicorn app.main:app --host 127.0.0.1 --port 8095."""
 from contextlib import asynccontextmanager, suppress
 import asyncio
 import time
@@ -42,6 +42,10 @@ async def request_guards(request: Request, call_next):
         if _budget["tokens"] < 1:
             return JSONResponse({"error": "RATE_LIMITED"}, status_code=429, headers={"Retry-After": "1"})
         _budget["tokens"] -= 1
+    if request.method == "GET" and request.url.path.rstrip("/") == "/mcp":
+        # Stateless server: there are no server-initiated messages, so refuse the
+        # optional SSE stream (MCP Streamable HTTP allows 405) instead of holding it open.
+        return JSONResponse({"error": "METHOD_NOT_ALLOWED"}, status_code=405, headers={"Allow": "POST"})
     if request.headers.get("origin") not in (None, "https://gismap.online", "https://mcp.gismap.online"):
         return JSONResponse({"error": "ORIGIN_NOT_ALLOWED"}, status_code=403)
     if request.method in ("POST", "PUT", "PATCH"):
