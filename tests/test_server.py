@@ -98,3 +98,9 @@ async def test_manifest_revalidation_and_invalid_initial():
     async with httpx.AsyncClient(transport=httpx.MockTransport(lambda r: httpx.Response(200, json={}))) as client:
         with pytest.raises(ConfigError):
             await Discovery(client).get("manifest")
+
+def test_get_mcp_is_refused_not_held_open():
+    # No lifespan needed: the guard answers before the MCP app is reached.
+    response = TestClient(app).get("/mcp", headers={"Accept": "text/event-stream"})
+    assert response.status_code == 405
+    assert response.headers["allow"] == "POST"

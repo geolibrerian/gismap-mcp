@@ -10,15 +10,15 @@ Requires Python 3.12+.
 python3 -m venv .venv
 . .venv/bin/activate
 pip install -e '.[test]'
-uvicorn app.main:app --host 127.0.0.1 --port 8000 --no-access-log
+uvicorn app.main:app --host 127.0.0.1 --port 8095 --no-access-log
 ```
 
-Connect a Streamable HTTP MCP client to `http://127.0.0.1:8000/mcp`. Remote deployment should expose `https://mcp.gismap.online/mcp` through a TLS reverse proxy or Cloudflare Tunnel. Client configuration syntax varies; select HTTP transport and provide this URL.
+Connect a Streamable HTTP MCP client to `http://127.0.0.1:8095/mcp`. Remote deployment should expose `https://mcp.gismap.online/mcp` through a TLS reverse proxy or Cloudflare Tunnel. Client configuration syntax varies; select HTTP transport and provide this URL.
 
 ```sh
 docker compose up --build -d
-curl http://127.0.0.1:8000/health
-curl -X POST http://127.0.0.1:8000/api/v1/maps/build \
+curl http://127.0.0.1:8095/health
+curl -X POST http://127.0.0.1:8095/api/v1/maps/build \
   -H 'Content-Type: application/json' \
   -d '{"version":1,"basemap":"gray-vector","layers":[{"type":"geojson","url":"https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/all_day.geojson"}],"camera":{"fit":"layers"}}'
 ```
@@ -37,13 +37,16 @@ REST endpoints: `/health`, `/ready`, `/version`, `/capabilities`, `/api/v1/valid
 
 The proposal's illustrative canonical schema is **not** the deployed format. This implementation uses the actual [map-v1 schema](https://gismap.online/schemas/map-v1.schema.json) directly, avoiding a lossy parallel model. For example, camera is `{ "center": [-119.5,37.2], "zoom": 5.8, "tilt": 45 }`; layer URLs are directly in `layers`; linked charts use `layer`, `dimension`, and `measure`. Arbitrary `engine` and proposed loading settings are not accepted by that contract.
 
-Public schemas and discovery snapshots were retrieved on 2026-11-28 and are bundled in `app/contracts`. JSON Schema references resolve locally and cannot cause network retrieval. Runtime discovery refreshes on demand after five minutes with ETags, keeps the last valid response on errors, and reports `stale`. First-fetch failure is explicit; bundled discovery snapshots are test/reference evidence, not silently presented as fresh production state. Schemas remain pinned for reproducibility; review contract changes before updating them.
+Public schemas and discovery snapshots were retrieved on 2026-11-28 (map-v1 and capabilities refreshed 2026-12-17) and are bundled in `app/contracts`. JSON Schema references resolve locally and cannot cause network retrieval. Runtime discovery refreshes on demand after five minutes with ETags, keeps the last valid response on errors, and reports `stale`. First-fetch failure is explicit; bundled discovery snapshots are test/reference evidence, not silently presented as fresh production state. Schemas remain pinned for reproducibility; review contract changes before updating them.
 
 URLs use the published `#map=json:<encodeURIComponent(JSON)>` format with a conservative 8192-character total URL limit. Oversized maps return `SPEC_TOO_LONG`; export JSON instead and host it on a user-controlled CORS-enabled HTTPS service if desired. There is no silent storage or unsupported compression fallback.
 
 Results say `prepared` and `not_opened`. Schema validity does not prove real field names, CORS, data availability, successful rendering or correct analysis. The server never inspects arbitrary dataset URLs. Published browser capabilities are clearly separate from the twelve remote tools.
 
 ## Deployment and boundaries
+
+Production runs on the GISMap SI VM as an independent systemd service on `127.0.0.1:8095`, published through the VM's existing Cloudflare Tunnel as `https://mcp.gismap.online/mcp`. See [docs/deploy-si-vm.md](docs/deploy-si-vm.md) for preflight, `deploy/deploy.sh`, the tunnel route and rollback. `deploy/check-contracts` (also an hourly systemd timer) reports when gismap.online's schemas or capabilities drift from the bundled snapshots. `GET /mcp` returns 405: the server is stateless and never pushes messages.
+
 
 The production origin is fixed in code. Live control is disabled by default. SQL execution, analysis, reports and briefings remain outside this release. The server cannot modify the GISMap frontend. The default configuration service remains anonymous. Optional live control requires an external OAuth authorization server, verified user tokens, explicit browser approval and the integration adapter; see `docs/live-control.md`.
 

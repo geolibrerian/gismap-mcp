@@ -11,7 +11,7 @@
     "title": { "type": "string", "maxLength": 160, "description": "The map's name, shown as the project title." },
     "description": { "type": "string", "maxLength": 2000, "description": "What the map shows, for people reading the spec." },
     "basemap": {
-      "enum": ["topo-3d", "navigation-3d", "navigation-dark-3d", "osm-3d", "gray-3d", "dark-gray-3d", "streets-3d", "streets-dark-3d", "topo-vector", "streets-vector", "navigation", "gray-vector", "dark-gray-vector", "osm", "satellite", "hybrid", "usgs-imagery", "usgs-imagery-topo", "open-liberty", "open-bright", "open-positron", "open-dark", "open-fiord", "skin"],
+      "enum": ["topo-3d", "navigation-3d", "navigation-dark-3d", "osm-3d", "gray-3d", "dark-gray-3d", "streets-3d", "streets-dark-3d", "topo-vector", "streets-vector", "navigation", "gray-vector", "dark-gray-vector", "osm", "satellite", "hybrid", "usgs-imagery", "open-liberty", "open-bright", "open-positron", "open-dark", "open-fiord", "skin"],
       "description": "The background map. gray-vector and dark-gray-vector keep attention on the data; the open-* basemaps are OpenFreeMap styles (MapLibre engine; ArcGIS draws the nearest match); skin draws it in the colours of the interface skin (with the MapLibre engine; the ArcGIS engine uses the light or dark gray canvas)."
     },
     "skin": {
@@ -140,7 +140,7 @@
           "required": ["type"],
           "description": "Decorative animated effect drawn on the layer's features (MapLibre engine; other engines show the layer without it). It is visual annotation, never data. auto picks one from the layer's title, geometry and fields; quake glows on the ground at each epicentre and pulse sizes rings, both by a magnitude field, and wind follows direction/speed fields when present.",
           "properties": {
-            "type": { "enum": ["auto", "glow", "fire", "quake", "pulse", "wind", "snow", "rain", "fog", "lightning", "tornado", "hurricane", "storm", "lava", "water", "water-flow", "flow", "electricity", "traffic", "trains", "sailboats", "ships", "walkers", "birds", "drones", "airplanes", "helicopters", "extrude", "reveal"] },
+            "type": { "enum": ["auto", "glow", "fire", "quake", "pulse", "wind", "air-quality", "snow", "rain", "fog", "lightning", "tornado", "hurricane", "storm", "lava", "water", "water-flow", "flow", "electricity", "traffic", "trains", "sailboats", "ships", "walkers", "birds", "drones", "airplanes", "helicopters", "extrude", "reveal"] },
             "intensity": { "type": "number", "minimum": 0.25, "maximum": 2, "default": 1 },
             "opacity": { "type": "number", "minimum": 0.05, "maximum": 1, "default": 1 },
             "color": { "type": ["string", "null"], "pattern": "^#[0-9a-fA-F]{6}$" },

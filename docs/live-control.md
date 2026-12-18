@@ -10,7 +10,7 @@ Set these environment variables before starting the server:
 export GISMAP_ENABLE_LIVE_CONTROL=true
 export GISMAP_OAUTH_ISSUER=https://your-authorization-server.example/issuer
 export GISMAP_OAUTH_JWKS_URI=https://your-authorization-server.example/issuer/jwks
-uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1 --no-access-log --ws-max-size 32768
+uvicorn app.main:app --host 127.0.0.1 --port 8095 --workers 1 --no-access-log --ws-max-size 32768
 ```
 
 Use an OAuth 2.1 authorization server that supports interactive user authorization for your browser and MCP clients. Configure its clients, redirect URLs, PKCE and consent there; this application neither implements login nor mints tokens. Issuer configuration must match `iss` exactly. The production resource and JWT audience are fixed to `https://mcp.gismap.online/mcp`. Keys must use RS256; signed tokens must contain `sub`, `client_id` (or `azp`), `exp`, `iss`, `aud` and OAuth scopes. Missing or mismatched claims fail closed.

@@ -8,7 +8,7 @@ Production contracts were retrieved directly from the deployed site. The manifes
 
 ## Compatibility correction
 
-The production map-v1 schema retrieved 2026-11-28 incorrectly uses the layer-format enumeration for `$defs.chart.properties.type.enum`. Its own property description and `/llms.txt` document chart names. The downloaded file is preserved exactly; `service.py` corrects only this specific duplicated enum at runtime to the seven chart types in the property's description. Tests assert a real bar chart passes validation and invalid layer references fail. Remove this correction after the public schema is fixed and revalidated.
+The production map-v1 schema (retrieved 2026-11-28, still so on 2026-12-17) incorrectly uses the layer-format enumeration for `$defs.chart.properties.type.enum`. Its own property description and `/llms.txt` document chart names. The downloaded file is preserved exactly; `service.py` corrects only this specific duplicated enum at runtime to the seven chart types in the property's description. Tests assert a real bar chart passes validation and invalid layer references fail. Remove this correction after the public schema is fixed and revalidated.
 
 ## Remaining work
 
