@@ -73,3 +73,7 @@ See `docs/implementation.md` for acceptance status and remaining phases.
 Adds an OAuth-protected MCP interface with `gismap_pair_session`, `gismap_live_command` and `gismap_revoke_session`, an in-memory session broker, authenticated WebSocket transport and a separately integrated browser adapter. Enable only after configuring your identity provider and integrating the adapter into GISMap's explicit AI Agent Connection UI. The production frontend has not been changed and live control is not currently deployed.
 
 See `docs/live-control.md` for configuration, pairing, permission boundaries, transport messages and operating limits. Use one Uvicorn worker; sessions are process-local. Existing stateless tools and links continue to work with live control disabled.
+
+## License
+
+[MIT](LICENSE)
