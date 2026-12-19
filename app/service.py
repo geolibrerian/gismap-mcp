@@ -74,7 +74,8 @@ def validate(config):
         elif isinstance(value, list):
             for v in value:
                 inspect(v, depth + 1)
-        elif isinstance(value, str) and re.search(r"<[^>]+>|javascript:|data:text/html", value, re.I):
+        # A tag has a letter, /, ! or ? right after <, so filters such as "A <= 5 AND B > 3" pass.
+        elif isinstance(value, str) and re.search(r"<[a-z/!?][^>]*>|javascript:|data:text/html", value, re.I):
             raise ConfigError("UNSAFE_CONTENT", "HTML and executable content are not supported.")
     inspect(config)
     for layer in config["layers"]:
