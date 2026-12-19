@@ -8,7 +8,7 @@ services:
     image: gismap-mcp:${GISMAP_MCP_TAG:?Set GISMAP_MCP_TAG in /opt/gismap-mcp/.env}
     container_name: gismap-mcp
     env_file:
-      - /opt/gismap-mcp/config/mcp.env   # created empty by deploy.sh; no secrets needed
+      - /opt/gismap-mcp/config/mcp.env   # created empty by deploy.sh; optional settings, no secrets
     environment:
       GISMAP_MCP_BUILD: ${GISMAP_MCP_TAG}
       GISMAP_ENABLE_LIVE_CONTROL: "false"

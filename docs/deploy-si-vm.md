@@ -11,7 +11,7 @@ fetches fixed `gismap.online` documentation paths and never fetches user-supplie
 | Image | `gismap-mcp:portal-<7-char commit>`, built on the VM from `/opt/gismap-mcp/source` |
 | Container | `gismap-mcp`, Compose project `gismap-mcp` |
 | Compose file | `/opt/gismap-mcp/compose.yaml` (copied from `deploy/compose.yaml`), tag in `/opt/gismap-mcp/.env` |
-| Config | `/opt/gismap-mcp/config/mcp.env` (empty; no secrets needed) |
+| Config | `/opt/gismap-mcp/config/mcp.env` (optional settings; empty by default, no secrets needed) |
 | Listen | `127.0.0.1:8095` on the host only |
 | Public | `https://mcp.gismap.online/mcp` via the existing tunnel |
 | Limits | 512 MB memory (256 MB reservation), 1 CPU, 64 pids, read-only root, no capabilities |
@@ -101,8 +101,10 @@ Keep the original `Host` header (no `httpHostHeader`): the server only accepts `
 Edge settings for `mcp.gismap.online`:
 
 - Cache rule: bypass cache for the whole hostname.
-- Rate limiting rule, e.g. 60 requests/minute per IP on `/mcp`. Required: the in-process limiter
-  is a single shared bucket.
+- Rate limiting rule per IP on `/mcp`. Required: the in-process limiter is a single shared bucket
+  (600 burst, 50/second). Hosted clients such as ChatGPT and Claude send many people's requests from
+  a few addresses, so a low limit such as 60 requests/minute blocks them all at once. Exempt the
+  address ranges those companies publish, or set the limit high enough for them.
 - No Cloudflare Access or browser challenge in front of `/mcp`; MCP clients cannot solve them.
 
 ## 5. Verify from off the VM
@@ -114,6 +116,17 @@ npx @modelcontextprotocol/inspector   # Streamable HTTP, https://mcp.gismap.onli
 
 Use Inspector's proxy mode: the server refuses browser `Origin`s other than gismap.online, so a
 direct browser connection gets 403. Then call `gismap_create_map` and open the returned `shareUrl`.
+
+## OpenAI domain verification
+
+The ChatGPT plugin dashboard shows a token when you connect the server. Add it to
+`/opt/gismap-mcp/config/mcp.env`, recreate the container, and check it:
+
+```bash
+echo 'GISMAP_OPENAI_CHALLENGE=<token>' | sudo tee -a /opt/gismap-mcp/config/mcp.env
+sudo docker compose --project-directory /opt/gismap-mcp up -d --force-recreate
+curl -fsS https://mcp.gismap.online/.well-known/openai-apps-challenge
+```
 
 ## Operations
 

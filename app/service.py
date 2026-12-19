@@ -20,6 +20,8 @@ if SCHEMA["$defs"]["chart"]["properties"]["type"]["enum"] == SCHEMA["$defs"]["la
     SCHEMA["$defs"]["chart"]["properties"]["type"]["enum"] = ["bar", "column", "donut", "line", "area", "histogram", "kpi"]
 VALIDATOR = Draft202012Validator(SCHEMA, registry=REGISTRY)
 MAX_BYTES = 65536
+# Extensions that arcgis-auto detects as pointcloud or model (map-v1 layer.type).
+MAPLIBRE_ONLY_FILES = (".las", ".laz", ".xyz", ".glb", ".gltf", ".obj", ".ply")
 
 class ConfigError(ValueError):
     def __init__(self, code, message):
@@ -97,13 +99,33 @@ def validate(config):
     return copy.deepcopy(config)
 
 
+def engine_query(config):
+    """Pick the map engine a link must ask for, as (query string, warning or None).
+
+    GISMap Online opens links with MapLibre, which cannot draw a heat map: the layer falls
+    back to plain points with a notice. The ArcGIS engine draws it, but not point clouds or
+    3D models, so a map that mixes them keeps the default engine and says what is lost.
+    """
+    layers = config["layers"]
+    if not any(layer.get("renderer", {}).get("type") == "heatmap" for layer in layers):
+        return "", None
+    for layer in layers:
+        path = urlsplit(layer["url"]).path.lower()
+        if layer.get("type") in {"pointcloud", "model"} or (
+                layer.get("type", "arcgis-auto") == "arcgis-auto" and path.endswith(MAPLIBRE_ONLY_FILES)):
+            return "", "Heat maps cannot be drawn together with point cloud or 3D model layers; the heat map layer will open as plain points."
+    return "?engine=arcgis", None
+
+
 def build(config):
     config = validate(config)
+    engine, engine_warning = engine_query(config)
     encoded = quote(json.dumps(config, ensure_ascii=False, separators=(",", ":")), safe="~()*!.'-")
-    url = ORIGIN + "/#map=json:" + encoded
+    url = ORIGIN + "/" + engine + "#map=json:" + encoded
     if len(url) > 8192:
         raise ConfigError("SPEC_TOO_LONG", "URL exceeds 8192 characters. Export JSON and host it on a user-controlled HTTPS service; no storage fallback is used.")
     return {"status": "prepared", "executionStatus": "not_opened", "target": ORIGIN,
             "shareUrl": url, "config": config, "layersConfigured": len(config["layers"]),
             "chartsConfigured": len(config.get("charts", [])), "requiresBrowser": True,
-            "serverStorageUsed": False, "warnings": ["Dataset fields, CORS, availability and browser rendering have not been checked."]}
+            "serverStorageUsed": False, "warnings": ["Dataset fields, CORS, availability and browser rendering have not been checked."]
+            + ([engine_warning] if engine_warning else [])}
