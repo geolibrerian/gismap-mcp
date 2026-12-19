@@ -80,12 +80,12 @@ async def cleanup_loop(broker):
 
 
 def register_tools(mcp, broker, discovery, identity):
-    @mcp.tool()
+    @mcp.tool(title="Pair a browser session", annotations={"readOnlyHint": False, "destructiveHint": False, "openWorldHint": False})
     async def gismap_pair_session(pairing_code: str) -> dict:
         """Claim a short-lived code shown by a browser after explicit user approval. OAuth user must match."""
         return await broker.claim(identity(), pairing_code)
 
-    @mcp.tool()
+    @mcp.tool(title="Run a live map action", annotations={"readOnlyHint": False, "destructiveHint": True, "openWorldHint": True})
     async def gismap_live_command(session_id: str, command_id: str, action: str, arguments: dict) -> dict:
         """Execute an approved live action. Reuse command_id only for identical retries; unknown outcomes must not be blindly retried with a new ID."""
         who = identity()
@@ -107,7 +107,7 @@ def register_tools(mcp, broker, discovery, identity):
                 raise ConfigError("INVALID_COMMAND", "Arguments do not match the current production action contract.")
         return await broker.execute(session_id, who, command_id, action, arguments, supported)
 
-    @mcp.tool()
+    @mcp.tool(title="End a browser session", annotations={"readOnlyHint": False, "destructiveHint": True, "openWorldHint": False})
     async def gismap_revoke_session(session_id: str) -> dict:
         """Immediately revoke this agent's paired browser session and discard in-memory state."""
         return await broker.revoke(session_id, identity())

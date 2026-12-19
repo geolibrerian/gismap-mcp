@@ -33,13 +33,24 @@ async def lifespan(app):
 app = FastAPI(title="GISMap MCP", version=__version__, lifespan=lifespan)
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", "testserver", "mcp.gismap.online"])
 
-_budget = {"tokens": 120.0, "time": time.monotonic()}
+def _positive(name, default):
+    value = float(os.environ.get(name) or default)
+    if not 0 < value < float("inf"):
+        raise RuntimeError(f"{name} must be a positive number")
+    return value
+
+# One bucket for everyone, to protect the process. It is deliberately not per address:
+# hosted clients such as ChatGPT and Claude send many people's requests from a few addresses.
+# Per-address limits belong at the edge (docs/deploy-si-vm.md).
+RATE_BURST = _positive("GISMAP_RATE_BURST", 600)
+RATE_PER_SECOND = _positive("GISMAP_RATE_PER_SECOND", 50)
+_budget = {"tokens": RATE_BURST, "time": time.monotonic()}
 
 @app.middleware("http")
 async def request_guards(request: Request, call_next):
     if request.url.path not in {"/health", "/ready"}:
         now = time.monotonic()
-        _budget["tokens"] = min(120.0, _budget["tokens"] + (now - _budget["time"]) * 2)
+        _budget["tokens"] = min(RATE_BURST, _budget["tokens"] + (now - _budget["time"]) * RATE_PER_SECOND)
         _budget["time"] = now
         if _budget["tokens"] < 1:
             return JSONResponse({"error": "RATE_LIMITED"}, status_code=429, headers={"Retry-After": "1"})
@@ -83,6 +94,14 @@ def robots():
 @app.get("/sitemap.xml", include_in_schema=False)
 def sitemap():
     return Response(landing.SITEMAP, media_type="application/xml")
+
+@app.get("/.well-known/openai-apps-challenge", include_in_schema=False)
+def openai_challenge():
+    """Domain verification for the ChatGPT plugin directory: exactly the token, as plain text."""
+    token = os.environ.get("GISMAP_OPENAI_CHALLENGE", "").strip()
+    if not token:
+        return PlainTextResponse("Not found", status_code=404)
+    return PlainTextResponse(token, headers={"Cache-Control": "no-store"})
 
 @app.get("/health")
 def health():

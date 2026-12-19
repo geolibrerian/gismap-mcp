@@ -29,7 +29,11 @@ curl -X POST http://127.0.0.1:8095/api/v1/maps/build \
 - `gismap_create_map`, `gismap_add_layer`, `gismap_style_layer`, `gismap_set_view`, `gismap_create_chart`
 - `gismap_validate_config`, `gismap_generate_share_url`, `gismap_export_config`
 
+All twelve are labelled read-only and non-destructive (MCP tool annotations): they return a new document and change nothing.
+
 Every modification takes a complete config and returns a new config and URL. Layer indexes are zero-based. Read `gismap://schemas/map`, `gismap://schemas/layer`, and `gismap://schemas/chart` first. Additional resources expose the production manifest, capabilities and examples. A reusable `create_interactive_map` prompt guides creation.
+
+`GET /.well-known/openai-apps-challenge` returns `GISMAP_OPENAI_CHALLENGE` as plain text for OpenAI's domain verification, or 404 when it is not set.
 
 `GET /` is a landing page (setup for Claude, Claude Code, VS Code and Cursor; tool list rendered from the live registry; example prompts; privacy facts), with `/robots.txt` and `/sitemap.xml`. A browser that opens `/mcp` is redirected there; MCP clients still get 405. REST endpoints: `/health`, `/ready`, `/version`, `/capabilities`, `/api/v1/validate`, `/api/v1/maps/build`. POST bodies are the map-v1 object directly. MCP build errors are tool errors; validation returns a structured error code; REST build errors return HTTP 422 with a code.
 
@@ -39,7 +43,7 @@ The proposal's illustrative canonical schema is **not** the deployed format. Thi
 
 Public schemas and discovery snapshots were retrieved on 2026-11-28 (map-v1 and capabilities refreshed 2026-12-17) and are bundled in `app/contracts`. JSON Schema references resolve locally and cannot cause network retrieval. Runtime discovery refreshes on demand after five minutes with ETags, keeps the last valid response on errors, and reports `stale`. First-fetch failure is explicit; bundled discovery snapshots are test/reference evidence, not silently presented as fresh production state. Schemas remain pinned for reproducibility; review contract changes before updating them.
 
-URLs use the published `#map=json:<encodeURIComponent(JSON)>` format with a conservative 8192-character total URL limit. Oversized maps return `SPEC_TOO_LONG`; export JSON instead and host it on a user-controlled CORS-enabled HTTPS service if desired. There is no silent storage or unsupported compression fallback.
+URLs use the published `#map=json:<encodeURIComponent(JSON)>` format with a conservative 8192-character total URL limit. Maps with a `heatmap` layer add `?engine=arcgis` before the `#`, because the site's default MapLibre engine cannot draw heat maps; maps that also have a point cloud or 3D model layer keep the default engine and return a warning. Oversized maps return `SPEC_TOO_LONG`; export JSON instead and host it on a user-controlled CORS-enabled HTTPS service if desired. There is no silent storage or unsupported compression fallback.
 
 Results say `prepared` and `not_opened`. Schema validity does not prove real field names, CORS, data availability, successful rendering or correct analysis. The server never inspects arbitrary dataset URLs. Published browser capabilities are clearly separate from the twelve remote tools.
 
@@ -52,7 +56,7 @@ The production origin is fixed in code. Live control is disabled by default. SQL
 
 Input is limited to 64 KiB; public layer URLs must be HTTPS without embedded credentials or sensitive query keys. Literal private hosts, unsafe filters, executable content and raw ArcGIS renderers are refused. DNS is not resolved for layer URLs because they are never fetched server-side; publishers and browser access still need user verification. Documentation requests use a fixed path allowlist, no redirects, a timeout and a 1 MB response limit. No arbitrary URL inspection endpoint is exposed.
 
-HTTP Host and Origin checks are enabled. A process-wide token bucket allows 120 initial requests and replenishes at 2/second. Add per-client rate limits and connection timeouts at the edge before public exposure; multi-worker deployments need shared limits. Disable body/access logging at the proxy. The container runs without root, writable application storage or Linux capabilities. No externally hosted endpoint has been deployed by this repository.
+HTTP Host and Origin checks are enabled. A process-wide token bucket, shared by all clients, allows a burst of 600 requests and replenishes at 50/second (`GISMAP_RATE_BURST`, `GISMAP_RATE_PER_SECOND`). Add per-client rate limits and connection timeouts at the edge before public exposure; multi-worker deployments need shared limits. Disable body/access logging at the proxy. The container runs without root, writable application storage or Linux capabilities. No externally hosted endpoint has been deployed by this repository.
 
 ## Tests
 

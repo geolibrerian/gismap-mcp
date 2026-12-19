@@ -119,3 +119,49 @@ def test_landing_page_lists_every_registered_tool():
         assert f"<code>{name}</code>" in response.text
     assert "Disallow: /mcp" in TestClient(app).get("/robots.txt").text
     assert "<loc>https://mcp.gismap.online/</loc>" in TestClient(app).get("/sitemap.xml").text
+
+async def test_every_tool_has_title_labels_and_a_full_description():
+    async with Client(mcp) as client:
+        tools = await client.list_tools()
+    for tool in tools:
+        hints = tool.annotations
+        assert tool.title, tool.name
+        assert (hints.readOnlyHint, hints.destructiveHint, hints.openWorldHint) == (True, False, False), tool.name
+        summary, _, detail = tool.description.partition("\n\n")
+        assert "\n" not in summary and len(detail) > 80, tool.name
+        for name, schema in tool.inputSchema["properties"].items():
+            assert schema.get("description"), f"{tool.name}.{name}"
+
+HEAT = {"url": "https://example.com/quakes.geojson", "type": "geojson", "renderer": {"type": "heatmap", "field": "mag"}}
+
+def test_heat_map_links_ask_for_the_engine_that_draws_them():
+    assert build(BASE)["shareUrl"].startswith("https://gismap.online/#map=json:")
+    result = gismap_style_layer(BASE, 0, HEAT["renderer"])
+    assert result["shareUrl"].startswith("https://gismap.online/?engine=arcgis#map=json:")
+    assert len(result["warnings"]) == 1
+    assert json.loads(unquote(result["shareUrl"].split("json:")[1])) == result["config"]
+
+@pytest.mark.parametrize("other", [{"url": "https://example.com/a", "type": "pointcloud"}, {"url": "https://example.com/a", "type": "model"}, {"url": "https://example.com/scan.LAZ"}])
+def test_heat_map_with_a_maplibre_only_layer_keeps_the_default_engine_and_warns(other):
+    result = build(BASE | {"layers": [HEAT, other]})
+    assert result["shareUrl"].startswith("https://gismap.online/#map=json:")
+    assert "Heat maps cannot be drawn" in result["warnings"][1]
+
+def test_openai_challenge_is_the_exact_token_or_404(monkeypatch):
+    path = "/.well-known/openai-apps-challenge"
+    monkeypatch.delenv("GISMAP_OPENAI_CHALLENGE", raising=False)
+    assert TestClient(app).get(path).status_code == 404
+    monkeypatch.setenv("GISMAP_OPENAI_CHALLENGE", "abc-123")
+    response = TestClient(app).get(path)
+    assert response.text == "abc-123" and response.headers["content-type"].startswith("text/plain")
+
+def test_shared_request_limit(monkeypatch):
+    from app import main
+    client = TestClient(app)
+    monkeypatch.setitem(main._budget, "tokens", 1.5)
+    monkeypatch.setitem(main._budget, "time", main.time.monotonic())
+    monkeypatch.setattr(main, "RATE_PER_SECOND", 0.001)
+    assert client.get("/version").status_code == 200
+    blocked = client.get("/version")
+    assert blocked.status_code == 429 and blocked.headers["retry-after"] == "1"
+    assert client.get("/health").status_code == 200
