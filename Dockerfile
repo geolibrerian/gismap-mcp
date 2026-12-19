@@ -1,7 +1,7 @@
 FROM python:3.12-slim
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 WORKDIR /srv/gismap
-COPY pyproject.toml README.md ./
+COPY pyproject.toml README.md server.json ./
 COPY app ./app
 RUN pip install --no-cache-dir . && useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin gismap
 USER 10001

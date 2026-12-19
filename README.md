@@ -35,7 +35,9 @@ Every modification takes a complete config and returns a new config and URL. Lay
 
 `GET /.well-known/openai-apps-challenge` returns `GISMAP_OPENAI_CHALLENGE` as plain text for OpenAI's domain verification, or 404 when it is not set.
 
-`GET /` is a landing page (setup for Claude, Claude Code, VS Code and Cursor; tool list rendered from the live registry; example prompts; privacy facts), with `/robots.txt` and `/sitemap.xml`. A browser that opens `/mcp` is redirected there; MCP clients still get 405. REST endpoints: `/health`, `/ready`, `/version`, `/capabilities`, `/api/v1/validate`, `/api/v1/maps/build`. POST bodies are the map-v1 object directly. MCP build errors are tool errors; validation returns a structured error code; REST build errors return HTTP 422 with a code.
+The website is server-rendered and needs no JavaScript: `/`, `/docs/`, `/tools/` (a page for each tool) and `/examples/`, plus `/robots.txt`, `/sitemap.xml`, `/llms.txt`, `/capabilities.json` and `/server.json`. Tool pages are built from the registered tools and their sample responses come from running them (`app/docs_site.py`). When you add a tool, add its notes there. After changing an example, run the browser test below and update `TESTED`.
+
+`GET /` is a landing page (setup for Claude, Claude Code, VS Code and Cursor; tool list rendered from the live registry; example prompts; privacy facts), for people. A browser that opens `/mcp` is redirected there; MCP clients still get 405. REST endpoints: `/health`, `/ready`, `/version`, `/capabilities`, `/api/v1/validate`, `/api/v1/maps/build`. POST bodies are the map-v1 object directly. MCP build errors are tool errors; validation returns a structured error code; REST build errors return HTTP 422 with a code.
 
 ## Production contract
 
@@ -66,6 +68,8 @@ node --test browser/adapter.test.mjs
 # Optional production checks (network and Chromium required):
 playwright install chromium
 GISMAP_PRODUCTION_TESTS=1 python -m pytest -m production -q
+# open every map link in the documentation, with installed Chrome
+GISMAP_PRODUCTION_TESTS=1 GISMAP_BROWSER=chrome python -m pytest -m production -k documented -q
 ```
 
 Tests cover MCP discovery/tool calls and HTTP initialization, URL round trips, immutable edits, input limits, unsafe URLs/filters, schema and chart references, HTTP guards and cached-manifest outages. Production browser tests use a synthetic public GeoJSON fixture served by Playwright interception, never a real user session, and run with no MCP service active.

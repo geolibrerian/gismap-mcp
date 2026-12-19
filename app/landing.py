@@ -1,4 +1,4 @@
-"""Human- and crawler-facing pages for mcp.gismap.online: /, /robots.txt, /sitemap.xml.
+"""The landing page, /robots.txt and the layout every page of mcp.gismap.online shares.
 
 The tool list is rendered from the live MCP registry, so the page cannot drift from
 what clients see. No external fonts, scripts or images: the page works under a strict CSP.
@@ -43,9 +43,9 @@ CSP = ("default-src 'none'; style-src 'unsafe-inline'; img-src data:; "
 HEADERS = {"Content-Security-Policy": CSP, "X-Content-Type-Options": "nosniff",
            "Referrer-Policy": "strict-origin-when-cross-origin", "Cache-Control": "public, max-age=300"}
 
-DESCRIPTION = ("Connect Claude, ChatGPT, Cursor or any MCP client to GISMap Online. Your AI assistant "
-               "can find public geographic data, build interactive maps and charts, and hand you a "
-               "shareable link. Free, no account, nothing stored.")
+TITLE = "GIS MCP Server – AI-Powered Interactive Mapping | GISMap Online"
+DESCRIPTION = ("Free remote GIS MCP server for AI assistants. Create, style, validate and share interactive "
+               "maps and charts from public geographic data.")
 
 CSS = """
 :root{color-scheme:light;--bg:#f4f0e6;--surface:#fffdf8;--ink:#17211e;--muted:#5f6a66;--line:#d9d2c3;
@@ -97,6 +97,23 @@ p code,li code,td code{background:color-mix(in srgb,var(--green) 10%,transparent
 .button{display:inline-block;border:1px solid var(--green);border-radius:7px;padding:10px 16px;background:var(--green);color:var(--surface);text-decoration:none;font-weight:750;margin-top:14px}
 footer{padding:32px 0;color:var(--muted);font-size:.9rem}
 footer .wrap{display:flex;flex-wrap:wrap;gap:8px 22px;justify-content:space-between}
+.tagline{font:italic 1.3rem/1.4 Georgia,"Times New Roman",serif;margin:0 0 1rem}
+.tools li code a{color:inherit}
+.crumbs{padding:12px 0;font-size:.85rem;color:var(--muted)}
+.crumbs ol{display:flex;flex-wrap:wrap;gap:8px;margin:0;padding:0;list-style:none}
+.crumbs li+li:before{content:"/";margin-right:8px}
+main section.doc{padding:24px 0 52px;border-bottom:0}
+.prose>*{max-width:820px}
+.prose h1{font-size:clamp(2rem,5vw,3.1rem)}.prose h2{margin:2.4rem 0 .7rem}.prose h3{margin:1.4rem 0 .4rem}
+.prose>.eyebrow{margin-top:8px}
+.prose pre{white-space:pre;overflow:auto;max-height:420px}
+.prose details{margin:14px 0}.prose summary{cursor:pointer;font-weight:650}
+.prose details pre{white-space:pre-wrap}
+.prose blockquote.prompt{margin:12px 0;overflow-wrap:anywhere}
+.links{list-style:none;padding:0}.links li{padding:12px 0;border-top:1px solid var(--line)}
+.links a{font-weight:700}.links span{display:block;color:var(--muted);font-size:.94rem}
+.table{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:.94rem}
+th,td{text-align:left;vertical-align:top;padding:9px 14px 9px 0;border-top:1px solid var(--line)}th{border-top:0}
 @media(max-width:640px){header.top .wrap{flex-direction:column;align-items:flex-start;padding:14px 0;gap:6px}}
 """
 
@@ -115,36 +132,43 @@ def _tool_groups(tools: dict) -> str:
                 continue
             seen.add(name)
             desc = (tool.description or "").strip().split("\n")[0]
-            items.append(f"<li><code>{escape(name)}</code><span>{escape(desc)}</span></li>")
+            path = name.removeprefix("gismap_").replace("_", "-")
+            items.append(f"<li><code><a href='/tools/{path}/'>{escape(name)}</a></code><span>{escape(desc)}</span></li>")
         if items:
             cards.append(f'<div class="card"><h3>{escape(title)}</h3><p>{escape(blurb)}</p>'
                          f'<ul>{"".join(items)}</ul></div>')
     return "".join(cards)
 
 
-def render(tools: dict) -> str:
-    jsonld = json.dumps({
-        "@context": "https://schema.org", "@type": "SoftwareApplication",
-        "name": "GISMap Online MCP server", "applicationCategory": "DeveloperApplication",
-        "operatingSystem": "Any (remote MCP over Streamable HTTP)", "url": PUBLIC + "/",
-        "description": DESCRIPTION, "softwareVersion": __version__,
-        "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"},
-        "isRelatedTo": {"@type": "WebApplication", "name": "GISMap Online", "url": "https://gismap.online/"},
-    }).replace("</", "<\\/")
-    vscode = json.dumps({"servers": {"gismap": {"type": "http", "url": ENDPOINT}}}, indent=2)
-    cursor = json.dumps({"mcpServers": {"gismap": {"url": ENDPOINT}}}, indent=2)
+def page(*, path: str, title: str, description: str, body: str, schema: dict | list, crumbs: list = ()) -> str:
+    """A complete HTML page. `crumbs` are (label, path) pairs after Home; the last is this page."""
+    url = PUBLIC + path
+    full_title = title if "GISMap" in title else f"{title} | GISMap"
+    graph = schema if isinstance(schema, list) else [schema]
+    trail = [("Home", "/"), *crumbs]
+    breadcrumbs = ""
+    if crumbs:
+        graph = [*graph, {"@type": "BreadcrumbList", "itemListElement": [
+            {"@type": "ListItem", "position": i, "name": label, "item": PUBLIC + href} for i, (label, href) in enumerate(trail, 1)]}]
+        breadcrumbs = '<nav class="crumbs wrap" aria-label="Breadcrumb"><ol>' + "".join(
+            f'<li aria-current="page">{escape(label)}</li>' if href == path else f'<li><a href="{href}">{escape(label)}</a></li>'
+            for label, href in trail) + "</ol></nav>"
+    jsonld = json.dumps({"@context": "https://schema.org", "@graph": graph}).replace("</", "<\\/")
     return f"""<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>GISMap Online MCP server: make interactive maps from your AI assistant</title>
-<meta name="description" content="{escape(DESCRIPTION)}">
-<link rel="canonical" href="{PUBLIC}/">
+<title>{escape(full_title)}</title>
+<meta name="description" content="{escape(description)}">
+<link rel="canonical" href="{url}">
+<link rel="describedby" type="text/plain" href="/llms.txt">
 <meta property="og:type" content="website">
-<meta property="og:title" content="GISMap Online MCP server">
-<meta property="og:description" content="{escape(DESCRIPTION)}">
-<meta property="og:url" content="{PUBLIC}/">
+<meta property="og:site_name" content="GISMap Online">
+<meta property="og:title" content="{escape(full_title)}">
+<meta property="og:description" content="{escape(description)}">
+<meta property="og:url" content="{url}">
+<meta property="og:image" content="https://gismap.online/assets/gis-map-online-mark-v2.png">
 <meta name="twitter:card" content="summary">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230c4b3e'/%3E%3Cpath d='M16 6a7 7 0 0 0-7 7c0 5.3 7 13 7 13s7-7.7 7-13a7 7 0 0 0-7-7zm0 9.6a2.6 2.6 0 1 1 0-5.2 2.6 2.6 0 0 1 0 5.2z' fill='%23f4f0e6'/%3E%3C/svg%3E">
 <script type="application/ld+json">{jsonld}</script>
@@ -152,17 +176,42 @@ def render(tools: dict) -> str:
 </head>
 <body>
 <header class="top"><div class="wrap">
-  <a class="brand" href="https://gismap.online/">GISMap Online</a>
-  <nav><a href="#connect">Connect</a><a href="#tools">Tools</a><a href="#try">Try it</a><a href="#privacy">Privacy</a></nav>
+  <a class="brand" href="/">GISMap MCP</a>
+  <nav aria-label="Main navigation"><a href="/#connect">Connect</a><a href="/tools/">Tools</a><a href="/examples/">Examples</a><a href="/docs/">Docs</a><a href="https://gismap.online/">GISMap Online</a></nav>
 </div></header>
-
+{breadcrumbs}
 <main>
-<section class="hero"><div class="wrap">
-  <div class="eyebrow">Model Context Protocol server</div>
-  <h1>Ask your AI assistant for a map. Get a real one.</h1>
-  <p class="lede">Connect Claude, ChatGPT, Cursor or any MCP client to GISMap Online. Your assistant finds public
-  geographic data, builds an interactive map with styling and charts, and gives you a link that opens in your browser.
-  Free, no account, nothing stored.</p>
+{body}</main>
+
+<footer><div class="wrap">
+  <span>GISMap Online MCP server v{escape(__version__)}</span>
+  <span><a href="https://gismap.online/guides/ai-agents/">Agent guide</a> &middot; <a href="https://github.com/geolibrerian/gismap-mcp">Source code</a> &middot; <a href="/llms.txt">llms.txt</a> &middot; <a href="https://gismap.online/privacy/">Privacy</a> &middot; <a href="https://gismap.online/terms/">Terms</a> &middot; <a href="https://gismap.online/support/">Support</a></span>
+</div></footer>
+<script>{COPY_SCRIPT}</script>
+</body>
+</html>"""
+
+
+def render(tools: dict) -> str:
+    vscode = json.dumps({"servers": {"gismap": {"type": "http", "url": ENDPOINT}}}, indent=2)
+    cursor = json.dumps({"mcpServers": {"gismap": {"url": ENDPOINT}}}, indent=2)
+    schema = {
+        "@type": "SoftwareApplication",
+        "name": "GISMap Online MCP server", "applicationCategory": "DeveloperApplication",
+        "operatingSystem": "Any (remote MCP over Streamable HTTP)", "url": PUBLIC + "/",
+        "description": DESCRIPTION, "softwareVersion": __version__,
+        "license": "https://github.com/geolibrerian/gismap-mcp/blob/main/LICENSE",
+        "sameAs": ["https://github.com/geolibrerian/gismap-mcp"],
+        "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"},
+        "isRelatedTo": {"@type": "WebApplication", "name": "GISMap Online", "url": "https://gismap.online/"},
+    }
+    return page(path="/", title=TITLE, description=DESCRIPTION, schema=schema, body=f"""<section class="hero"><div class="wrap">
+  <div class="eyebrow">Free, open-source GIS MCP server</div>
+  <h1>Create Interactive Maps with the GISMap MCP Server</h1>
+  <p class="tagline">Ask your AI assistant for a map. Get a real one.</p>
+  <p class="lede">Connect Claude, ChatGPT, Cursor or any MCP client to this geospatial MCP server. Your assistant builds an
+  interactive map from public geographic data, adds styling and charts, and gives you a link that opens in your browser.
+  No account, nothing stored.</p>
   <div class="endpoint"><code>{ENDPOINT}</code><button class="copy" type="button" data-copy="{ENDPOINT}">Copy</button></div>
   <p class="small">Remote server, Streamable HTTP transport, no authentication.</p>
 </div></section>
@@ -199,7 +248,8 @@ def render(tools: dict) -> str:
 <section id="tools"><div class="wrap">
   <h2>Tools</h2>
   <p class="small">Each edit takes a complete map and returns a complete new map plus its link. There is no hidden session.
-  Resources include the map, layer and chart schemas (<code>gismap://schemas/map</code>) and the production capability manifest.</p>
+  Resources include the map, layer and chart schemas (<code>gismap://schemas/map</code>) and the production capability manifest.
+  Each tool has a page with its schema, an example call and its limits: see the <a href="/tools/">tool directory</a>.</p>
   <div class="tools">{_tool_groups(tools)}</div>
 </div></section>
 
@@ -212,6 +262,7 @@ def render(tools: dict) -> str:
     <div class="prompt">Make a heat map of this week's earthquakes worldwide, weighted by magnitude.</div>
   </div>
   <a class="button" href="{escape(EXAMPLE_URL)}" rel="noopener">See an example map this server built</a>
+  <p>Or follow a <a href="/examples/">worked example</a>: <a href="/examples/earthquakes/">earthquakes</a>, <a href="/examples/wildfires/">wildfires</a>, <a href="/examples/geojson/">a GeoJSON file</a> or <a href="/examples/arcgis-feature-services/">an ArcGIS Feature Service</a>.</p>
 </div></section>
 
 <section id="privacy"><div class="wrap">
@@ -225,17 +276,7 @@ def render(tools: dict) -> str:
     <div class="fact"><strong>Limits</strong>Public HTTPS sources only. Links up to 8,192 characters; larger maps export as JSON.</div>
   </div>
 </div></section>
-</main>
-
-<footer><div class="wrap">
-  <span>GISMap Online MCP server v{escape(__version__)}</span>
-  <span><a href="https://gismap.online/">gismap.online</a> &middot; <a href="https://gismap.online/guides/ai-agents/">Agent guide</a> &middot; <a href="https://gismap.online/llms.txt">llms.txt</a> &middot; <a href="/health">Status</a></span>
-</div></footer>
-<script>{COPY_SCRIPT}</script>
-</body>
-</html>"""
+""")
 
 
-ROBOTS = f"User-agent: *\nAllow: /$\nDisallow: /mcp\nDisallow: /api/\nSitemap: {PUBLIC}/sitemap.xml\n"
-SITEMAP = (f'<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
-           f"<url><loc>{PUBLIC}/</loc></url></urlset>\n")
+ROBOTS = f"User-agent: *\nAllow: /\n\nSitemap: {PUBLIC}/sitemap.xml\n"

@@ -1,8 +1,10 @@
 """ASGI entrypoint: uvicorn app.main:app --host 127.0.0.1 --port 8095."""
 from contextlib import asynccontextmanager, suppress
+import json
 import os
 import asyncio
 import time
+from pathlib import Path
 from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
 from starlette.middleware.trustedhost import TrustedHostMiddleware
@@ -10,7 +12,7 @@ from app import __version__
 from app.mcp_server import mcp, discovery, gismap_get_capabilities, gismap_validate_config
 from app.service import ConfigError, build, MAX_BYTES
 from app.mcp_server import settings, broker, verifier
-from app import landing
+from app import docs_site, landing
 from app.live_api import make_router, cleanup_loop
 from starlette.middleware.cors import CORSMiddleware
 
@@ -30,7 +32,7 @@ async def lifespan(app):
             for sid in list(broker.sessions):
                 await broker.close(sid)
 
-app = FastAPI(title="GISMap MCP", version=__version__, lifespan=lifespan)
+app = FastAPI(title="GISMap MCP", version=__version__, lifespan=lifespan, docs_url=None, redoc_url=None)
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", "testserver", "mcp.gismap.online"])
 
 def _positive(name, default):
@@ -78,22 +80,64 @@ async def request_guards(request: Request, call_next):
 async def config_error(request, exc):
     return JSONResponse({"error": {"code": exc.code, "message": str(exc)}}, status_code={"UNAUTHORIZED": 401, "FORBIDDEN": 403, "SESSION_UNAVAILABLE": 404, "SESSION_LIMIT": 429}.get(exc.code, 422))
 
-_landing_html: str | None = None
+_site: dict[str, str] = {}
 
-@app.get("/", response_class=HTMLResponse, include_in_schema=False)
-async def landing_page():
-    global _landing_html
-    if _landing_html is None:
-        _landing_html = landing.render(await mcp.get_tools())
-    return HTMLResponse(_landing_html, headers=landing.HEADERS)
+async def site() -> dict[str, str]:
+    """Every HTML page by path, rendered once from the registered tools."""
+    if not _site:
+        tools = await mcp.get_tools()
+        pages = {"/": landing.render(tools), **await docs_site.build_pages(tools, await mcp.get_resources())}
+        _site.update(pages)
+    return _site
 
-@app.get("/robots.txt", include_in_schema=False)
+def public_get(path):
+    """GET plus HEAD, which crawlers and link checkers use and FastAPI does not add."""
+    return app.api_route(path, methods=["GET", "HEAD"], include_in_schema=False)
+
+@public_get("/")
+@public_get("/docs/")
+@public_get("/tools/")
+@public_get("/tools/{name}/")
+@public_get("/examples/")
+@public_get("/examples/{name}/")
+async def html_page(request: Request):
+    html = (await site()).get(request.url.path)
+    if html is None:
+        return PlainTextResponse("Not found", status_code=404)
+    return HTMLResponse(html, headers=landing.HEADERS)
+
+@public_get("/docs")
+@public_get("/tools")
+@public_get("/tools/{name}")
+@public_get("/examples")
+@public_get("/examples/{name}")
+def add_slash(request: Request):
+    return RedirectResponse(request.url.path.rstrip("/") + "/", status_code=301)
+
+PUBLIC_FILE = {"Cache-Control": "public, max-age=300", "Access-Control-Allow-Origin": "*"}
+
+@public_get("/robots.txt")
 def robots():
     return PlainTextResponse(landing.ROBOTS)
 
-@app.get("/sitemap.xml", include_in_schema=False)
-def sitemap():
-    return Response(landing.SITEMAP, media_type="application/xml")
+@public_get("/sitemap.xml")
+async def sitemap():
+    return Response(docs_site.sitemap(await site()), media_type="application/xml")
+
+@public_get("/llms.txt")
+async def llms():
+    return PlainTextResponse(docs_site.llms_txt(await mcp.get_tools()), headers=PUBLIC_FILE)
+
+@public_get("/capabilities.json")
+async def capabilities_json():
+    return JSONResponse(docs_site.capabilities(await mcp.get_tools()), headers=PUBLIC_FILE)
+
+# The MCP Registry manifest, from the repository root (copied into the image).
+_manifest = json.loads((Path(__file__).parents[1] / "server.json").read_text())
+
+@public_get("/server.json")
+def server_json():
+    return JSONResponse(_manifest, headers=PUBLIC_FILE)
 
 @app.get("/.well-known/openai-apps-challenge", include_in_schema=False)
 def openai_challenge():
@@ -103,7 +147,7 @@ def openai_challenge():
         return PlainTextResponse("Not found", status_code=404)
     return PlainTextResponse(token, headers={"Cache-Control": "no-store"})
 
-@app.get("/health")
+@app.api_route("/health", methods=["GET", "HEAD"])
 def health():
     return {"status": "ok"}
 
