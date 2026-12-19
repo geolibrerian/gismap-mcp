@@ -1,7 +1,8 @@
 """The landing page, /robots.txt and the layout every page of mcp.gismap.online shares.
 
 The tool list is rendered from the live MCP registry, so the page cannot drift from
-what clients see. No external fonts, scripts or images: the page works under a strict CSP.
+what clients see. No external fonts or scripts, and one external image
+(the Glama badge in the footer): the page works under a strict CSP.
 """
 import base64
 import hashlib
@@ -38,7 +39,8 @@ COPY_SCRIPT = (
     "b.textContent='Copied';setTimeout(function(){b.textContent=t},1400)})})});"
 )
 SCRIPT_HASH = "sha256-" + base64.b64encode(hashlib.sha256(COPY_SCRIPT.encode()).digest()).decode()
-CSP = ("default-src 'none'; style-src 'unsafe-inline'; img-src data:; "
+GLAMA = "https://glama.ai/mcp/connectors/io.github.geolibrerian/gismap-mcp"
+CSP = ("default-src 'none'; style-src 'unsafe-inline'; img-src data: https://glama.ai; "
        f"script-src '{SCRIPT_HASH}'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
 HEADERS = {"Content-Security-Policy": CSP, "X-Content-Type-Options": "nosniff",
            "Referrer-Policy": "strict-origin-when-cross-origin", "Cache-Control": "public, max-age=300"}
@@ -96,7 +98,8 @@ p code,li code,td code{background:color-mix(in srgb,var(--green) 10%,transparent
 .fact strong{display:block;font-size:.78rem;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin-bottom:4px}
 .button{display:inline-block;border:1px solid var(--green);border-radius:7px;padding:10px 16px;background:var(--green);color:var(--surface);text-decoration:none;font-weight:750;margin-top:14px}
 footer{padding:32px 0;color:var(--muted);font-size:.9rem}
-footer .wrap{display:flex;flex-wrap:wrap;gap:8px 22px;justify-content:space-between}
+footer .wrap{display:flex;flex-wrap:wrap;gap:8px 22px;justify-content:space-between;align-items:center}
+footer img{display:block}
 .tagline{font:italic 1.3rem/1.4 Georgia,"Times New Roman",serif;margin:0 0 1rem}
 .tools li code a{color:inherit}
 .crumbs{padding:12px 0;font-size:.85rem;color:var(--muted)}
@@ -186,6 +189,7 @@ def page(*, path: str, title: str, description: str, body: str, schema: dict | l
 <footer><div class="wrap">
   <span>GISMap Online MCP server v{escape(__version__)}</span>
   <span><a href="https://gismap.online/guides/ai-agents/">Agent guide</a> &middot; <a href="https://github.com/geolibrerian/gismap-mcp">Source code</a> &middot; <a href="/llms.txt">llms.txt</a> &middot; <a href="https://gismap.online/privacy/">Privacy</a> &middot; <a href="https://gismap.online/terms/">Terms</a> &middot; <a href="https://gismap.online/support/">Support</a></span>
+  <a href="{GLAMA}"><img src="{GLAMA}/badges/score.svg" alt="GISMap Online MCP connector on Glama" width="110" height="20"></a>
 </div></footer>
 <script>{COPY_SCRIPT}</script>
 </body>

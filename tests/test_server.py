@@ -109,6 +109,12 @@ def test_browser_get_mcp_redirects_to_landing_page():
     response = TestClient(app).get("/mcp", headers={"Accept": "text/html,application/xhtml+xml,*/*;q=0.8"}, follow_redirects=False)
     assert response.status_code == 302 and response.headers["location"] == "/"
 
+def test_landing_page_links_to_glama_listing():
+    response = TestClient(app).get("/")
+    listing = "https://glama.ai/mcp/connectors/io.github.geolibrerian/gismap-mcp"
+    assert f'<a href="{listing}"><img src="{listing}/badges/score.svg"' in response.text
+    assert "img-src data: https://glama.ai;" in response.headers["content-security-policy"]
+
 def test_landing_page_lists_every_registered_tool():
     import asyncio
     response = TestClient(app).get("/")
