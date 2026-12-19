@@ -65,3 +65,25 @@ async def test_generated_map_opens_and_reopens():
         assert result['removed']['status'] == 'success', result
         assert result['remaining'] == 2, result
         await browser.close()
+
+
+async def test_documented_map_links_open_without_issues():
+    """After this passes, update docs_site.TESTED. GISMAP_BROWSER=chrome uses installed Chrome."""
+    import asyncio
+    from app.docs_site import map_links
+    links = await asyncio.to_thread(map_links)
+    async with async_playwright() as p:
+        browser = await p.chromium.launch(channel=os.getenv("GISMAP_BROWSER"), args=["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"])
+        for link in links:
+            page = await browser.new_page(viewport={"width": 1200, "height": 750})
+            await page.goto(link, wait_until="domcontentloaded", timeout=60000)
+            await page.wait_for_function("window.gisMapOnline && document.documentElement.dataset.gismapState === 'ready'", timeout=120000)
+            await page.wait_for_timeout(5000)
+            assert not await page.evaluate("() => gisMapOnline.mapSpec.issues()"), link
+            # A layer hidden by its publisher's zoom limit is not reported as an issue.
+            hidden = await page.evaluate("() => gisMapOnline.layers.list().filter((layer) => layer.visibleAtCurrentScale === false).map((layer) => layer.title)")
+            assert hidden == [], link
+            if folder := os.getenv("GISMAP_SCREENSHOTS"):
+                await page.screenshot(path=f"{folder}/link-{links.index(link)}.png")
+            await page.close()
+        await browser.close()

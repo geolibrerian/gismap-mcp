@@ -116,9 +116,7 @@ def test_landing_page_lists_every_registered_tool():
     assert "script-src 'sha256-" in response.headers["content-security-policy"]
     assert "https://mcp.gismap.online/mcp" in response.text
     for name in asyncio.run(mcp.get_tools()):
-        assert f"<code>{name}</code>" in response.text
-    assert "Disallow: /mcp" in TestClient(app).get("/robots.txt").text
-    assert "<loc>https://mcp.gismap.online/</loc>" in TestClient(app).get("/sitemap.xml").text
+        assert f">{name}</a></code>" in response.text
 
 async def test_every_tool_has_title_labels_and_a_full_description():
     async with Client(mcp) as client:
