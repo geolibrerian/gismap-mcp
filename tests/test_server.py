@@ -163,3 +163,15 @@ def test_shared_request_limit(monkeypatch):
     blocked = client.get("/version")
     assert blocked.status_code == 429 and blocked.headers["retry-after"] == "1"
     assert client.get("/health").status_code == 200
+
+
+@pytest.mark.parametrize("where", ["YEAR_ <= 2010 AND GIS_ACRES >= 10000", "A < 5 AND B > 3", "A <> 1 AND B > 2", "A <5 AND B> 3"])
+def test_filters_with_comparisons_are_not_mistaken_for_html(where):
+    layer = {"type": "feature", "url": "https://example.com/FeatureServer/0", "where": where}
+    assert validate({"version": 1, "layers": [layer]})["layers"][0]["where"] == where
+
+
+@pytest.mark.parametrize("title", ["<b>x</b>", "<script>x</script>", "</p>", "<!-- x -->", "<IMG src=x onerror=y>", "javascript:alert(1)"])
+def test_html_in_text_is_still_refused(title):
+    with pytest.raises(ConfigError):
+        validate({"version": 1, "title": title, "layers": [{"type": "geojson", "url": "https://example.com/a.geojson"}]})

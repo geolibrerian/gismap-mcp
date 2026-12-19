@@ -18,7 +18,7 @@ from app.service import build
 REPO = "https://github.com/geolibrerian/gismap-mcp"
 # When every map link on these pages was last opened in a browser without an issue, and with
 # which server. tests/test_production.py opens them; update both after it passes.
-TESTED = ("2026-12-18", "0.3.0")
+TESTED = ("2026-12-19", "0.3.0")
 
 QUAKES = {"version": 1, "title": "Earthquakes, past week", "basemap": "gray-vector", "layers": [
     {"type": "geojson", "url": "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/all_week.geojson",
@@ -256,7 +256,7 @@ async def tool_page(name, tool, tools) -> str:
     related = {item: tools[item] for item in notes.get("related", []) if item in tools}
     if related:
         body.append("<h2>Related tools</h2>" + _tool_links(related))
-    body.append(f'<p><a href="/#connect">Connect your assistant</a> to use this tool. No account is needed.</p>{_tested()}')
+    body.append(f'<p><a href="/connect/">Connect your assistant</a> to use this tool. No account is needed.</p>{_tested()}')
     description = f"{heading} with the GISMap MCP server. {summary(tool)}"
     if len(description) < 110:
         description += " Inputs, outputs, examples and limits."
@@ -290,7 +290,7 @@ async def example_page(key, tools) -> str:
                      f'<details><summary>Show the full link</summary><pre><code>{escape(result["shareUrl"])}</code></pre></details>')
     label, url = item["source"]
     body = (f'<h1>{escape(item["title"])}</h1><p class="lede">{escape(item["intro"])}</p>'
-            f'<p>First, <a href="/#connect">connect your assistant</a>. The calls below are one correct way to answer each request; your assistant may word them differently.</p>{"".join(steps)}'
+            f'<p>First, <a href="/connect/">connect your assistant</a>. The calls below are one correct way to answer each request; your assistant may word them differently.</p>{"".join(steps)}'
             f'<h2>Good to know</h2>{_list(item["notes"])}<h2>Data</h2><p><a href="{escape(url)}">{escape(label)}</a>. The publisher\'s terms apply.</p>{_tested()}')
     return _article(f"/examples/{key}/", "Worked example", item["title"], item["description"], body, [("Examples", "/examples/")], item["seo"])
 
@@ -316,7 +316,7 @@ def docs_page(resources) -> str:
     resource_rows = [(f"<code>{escape(uri)}</code>", escape(text)) for uri, text in RESOURCES.items() if uri in resources]
     body = (f'<h1>GISMap MCP server documentation</h1><p class="lede">How to connect to the server, what it accepts, and what it returns.</p>'
             f'<h2 id="connect">Connection</h2>{_rows(("Setting", "Value"), [("Address", f"<code>{ENDPOINT}</code>"), ("Transport", "Streamable HTTP"), ("Authentication", "None"), ("Session", "None. Every request stands alone."), ("Server version", escape(__version__))])}'
-            '<p>The home page has <a href="/#connect">setup steps for each client</a>. <code>GET /mcp</code> returns 405, because the server never sends messages on its own.</p>'
+            '<p>There are <a href="/connect/">setup steps for each client</a>. <code>GET /mcp</code> returns 405, because the server never sends messages on its own.</p>'
             '<h2 id="how">How maps are made</h2><p>A map is one JSON object in the <a href="https://gismap.online/schemas/map-v1.schema.json">map-v1 format</a>. The tools check it and put it in a link that opens in GISMap Online. Nothing is stored: to change a map, send the whole configuration back and use the new link.</p>'
             '<p>The server answers with <code>prepared</code> and <code>not_opened</code>. It has checked the structure of the map, not the data or how it draws. Assistants should say so, and people should open the link before relying on it.</p>'
             f'<h2 id="tools">Tools</h2><p>The <a href="/tools/">tool directory</a> has a page for each tool, with its schema, an example call and its limits. The same definitions are in <a href="/capabilities.json">capabilities.json</a>.</p>'
@@ -344,7 +344,7 @@ def llms_txt(tools) -> str:
              "The server prepares links. It does not load data or draw maps, so do not say a map was displayed or checked.", "Briefings, guided tours, reports and analysis are not supported here. See https://gismap.online/llms.txt for links written by hand.", "", "## Tools", ""]
     lines += [f"- [{name}]({PUBLIC}{tool_path(name)}): {summary(tool)}" for name, tool in tools.items()]
     lines += ["", "## Examples", ""] + [f"- [{item['title']}]({PUBLIC}/examples/{key}/): {item['description']}" for key, item in EXAMPLES.items()]
-    lines += ["", "## More", "", f"- [Documentation]({PUBLIC}/docs/)", f"- [Tool definitions as JSON]({PUBLIC}/capabilities.json)", f"- [Source code]({REPO})", "- [Agent guide](https://gismap.online/guides/ai-agents/)", ""]
+    lines += ["", "## More", "", f"- [Setup for each client]({PUBLIC}/connect/)", f"- [Guides]({PUBLIC}/guides/)", f"- [Documentation]({PUBLIC}/docs/)", f"- [Tool definitions as JSON]({PUBLIC}/capabilities.json)", f"- [Source code]({REPO})", "- [Agent guide](https://gismap.online/guides/ai-agents/)", ""]
     return "\n".join(lines)
 
 
@@ -375,11 +375,13 @@ async def build_pages(tools, resources) -> dict[str, str]:
 
 def map_links() -> list[str]:
     """Every map link the pages show, for the browser test."""
+    from app.guide_pages import WORKFLOW
     from app.mcp_server import mcp
     async def collect():
         tools = await mcp.get_tools()
         calls = [(name, notes["call"]) for name, notes in TOOL_NOTES.items() if "call" in notes]
         calls += [(name, arguments) for item in EXAMPLES.values() for _, name, arguments in item["steps"]]
+        calls += WORKFLOW
         results = [await run_tool(tools[name], arguments) for name, arguments in calls]
         return list(dict.fromkeys(result["shareUrl"] for result in results if "shareUrl" in result))
     return asyncio.run(collect())

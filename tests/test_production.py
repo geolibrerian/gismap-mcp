@@ -87,3 +87,17 @@ async def test_documented_map_links_open_without_issues():
                 await page.screenshot(path=f"{folder}/link-{links.index(link)}.png")
             await page.close()
         await browser.close()
+
+
+async def test_the_workflow_guides_first_map_opens_blank():
+    """The guide explains this failure, so it must still happen."""
+    from app.guide_pages import BLANK
+    from app.service import build
+    async with async_playwright() as p:
+        browser = await p.chromium.launch(channel=os.getenv("GISMAP_BROWSER"), args=["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"])
+        page = await browser.new_page(viewport={"width": 1200, "height": 750})
+        await page.goto(build(BLANK)["shareUrl"], wait_until="domcontentloaded", timeout=60000)
+        await page.wait_for_function("window.gisMapOnline && document.documentElement.dataset.gismapState === 'ready'", timeout=120000)
+        await page.wait_for_timeout(5000)
+        assert await page.evaluate("() => gisMapOnline.layers.list().map((layer) => layer.visibleAtCurrentScale)") == [False]
+        await browser.close()

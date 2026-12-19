@@ -114,7 +114,7 @@ main section.doc{padding:24px 0 52px;border-bottom:0}
 .links a{font-weight:700}.links span{display:block;color:var(--muted);font-size:.94rem}
 .table{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:.94rem}
 th,td{text-align:left;vertical-align:top;padding:9px 14px 9px 0;border-top:1px solid var(--line)}th{border-top:0}
-@media(max-width:640px){header.top .wrap{flex-direction:column;align-items:flex-start;padding:14px 0;gap:6px}}
+@media(max-width:640px){.table td,.table th{min-width:104px}header.top .wrap{flex-direction:column;align-items:flex-start;padding:14px 0;gap:6px}}
 """
 
 
@@ -177,7 +177,7 @@ def page(*, path: str, title: str, description: str, body: str, schema: dict | l
 <body>
 <header class="top"><div class="wrap">
   <a class="brand" href="/">GISMap MCP</a>
-  <nav aria-label="Main navigation"><a href="/#connect">Connect</a><a href="/tools/">Tools</a><a href="/examples/">Examples</a><a href="/docs/">Docs</a><a href="https://gismap.online/">GISMap Online</a></nav>
+  <nav aria-label="Main navigation"><a href="/connect/">Connect</a><a href="/tools/">Tools</a><a href="/examples/">Examples</a><a href="/guides/">Guides</a><a href="/docs/">Docs</a><a href="https://gismap.online/">GISMap Online</a></nav>
 </div></header>
 {breadcrumbs}
 <main>
@@ -193,7 +193,6 @@ def page(*, path: str, title: str, description: str, body: str, schema: dict | l
 
 
 def render(tools: dict) -> str:
-    vscode = json.dumps({"servers": {"gismap": {"type": "http", "url": ENDPOINT}}}, indent=2)
     cursor = json.dumps({"mcpServers": {"gismap": {"url": ENDPOINT}}}, indent=2)
     schema = {
         "@type": "SoftwareApplication",
@@ -229,20 +228,27 @@ def render(tools: dict) -> str:
   <h2>Connect your client</h2>
   <div class="clients">
     <div class="card"><h3>Claude (web and desktop)</h3>
-      <p>Settings &rarr; Connectors &rarr; Add custom connector. Name it GISMap and paste the server URL. No OAuth fields are needed.</p>
-      <pre><code>{ENDPOINT}</code></pre></div>
+      <p>On the connectors page, select Add custom connector, paste the server URL and choose No sign-in.</p>
+      <p><a href="/connect/claude/">Claude steps</a></p></div>
     <div class="card"><h3>Claude Code</h3>
       <p>Run once in your terminal:</p>
       <pre><code>claude mcp add --transport http gismap {ENDPOINT}</code></pre></div>
+    <div class="card"><h3>ChatGPT</h3>
+      <p>In Business, Enterprise and Edu workspaces, add it as a custom MCP server on the Plugins page.</p>
+      <p><a href="/connect/chatgpt/">ChatGPT steps</a></p></div>
+    <div class="card"><h3>Codex</h3>
+      <p>Run once in your terminal:</p>
+      <pre><code>codex mcp add gismap --url {ENDPOINT}</code></pre>
+      <p><a href="/connect/codex/">Codex steps</a></p></div>
     <div class="card"><h3>VS Code</h3>
-      <p>Add to <code>.vscode/mcp.json</code>:</p>
-      <pre><code>{escape(vscode)}</code></pre></div>
-    <div class="card"><h3>Cursor and other clients</h3>
-      <p>Add a remote HTTP server, for example in <code>~/.cursor/mcp.json</code>:</p>
-      <pre><code>{escape(cursor)}</code></pre></div>
+      <p>Add an HTTP server for Copilot from Chat: Open Customizations.</p>
+      <p><a href="/connect/vscode/">VS Code steps</a></p></div>
+    <div class="card"><h3>Cursor (now Grok Build)</h3>
+      <p>Add it to <code>~/.cursor/mcp.json</code>:</p>
+      <pre><code>{escape(cursor)}</code></pre>
+      <p><a href="/connect/cursor/">Cursor steps</a></p></div>
   </div>
-  <p class="small">ChatGPT and other clients with remote MCP support: add a custom connector with the same URL.
-  Setup screens vary by plan and version.</p>
+  <p class="small">Another client, or a problem connecting? See <a href="/connect/">all setup guides</a>.</p>
 </div></section>
 
 <section id="tools"><div class="wrap">
