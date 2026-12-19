@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from app import __version__, docs_site, landing
+from app import __version__, docs_site, guide_pages, landing
 from app.main import app
 from app.mcp_server import mcp
 
@@ -84,3 +84,13 @@ def test_head_redirects_and_unknown_pages():
     response = client.get("/tools/create-map", follow_redirects=False)
     assert response.status_code == 301 and response.headers["location"] == "/tools/create-map/"
     assert client.get("/tools/nothing/").status_code == 404
+
+
+def test_every_client_page_gives_the_address_and_its_sources():
+    for key, item in guide_pages.CLIENTS.items():
+        html = client.get(f"/connect/{key}/").text
+        assert landing.ENDPOINT in html and guide_pages.CHECKED in html
+        assert item["sources"] and all(docs_site.escape(url) in html for _, url in item["sources"])
+        # Setup we did not run must say so.
+        assert ("We have not run them ourselves" in html) != bool(item["ran"])
+        assert "**" not in html

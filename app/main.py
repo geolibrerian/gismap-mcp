@@ -12,7 +12,7 @@ from app import __version__
 from app.mcp_server import mcp, discovery, gismap_get_capabilities, gismap_validate_config
 from app.service import ConfigError, build, MAX_BYTES
 from app.mcp_server import settings, broker, verifier
-from app import docs_site, landing
+from app import docs_site, guide_pages, landing
 from app.live_api import make_router, cleanup_loop
 from starlette.middleware.cors import CORSMiddleware
 
@@ -86,7 +86,8 @@ async def site() -> dict[str, str]:
     """Every HTML page by path, rendered once from the registered tools."""
     if not _site:
         tools = await mcp.get_tools()
-        pages = {"/": landing.render(tools), **await docs_site.build_pages(tools, await mcp.get_resources())}
+        pages = {"/": landing.render(tools), **await docs_site.build_pages(tools, await mcp.get_resources()),
+                 **await guide_pages.build_pages(tools)}
         _site.update(pages)
     return _site
 
@@ -95,7 +96,11 @@ def public_get(path):
     return app.api_route(path, methods=["GET", "HEAD"], include_in_schema=False)
 
 @public_get("/")
+@public_get("/connect/")
+@public_get("/connect/{name}/")
 @public_get("/docs/")
+@public_get("/guides/")
+@public_get("/guides/{name}/")
 @public_get("/tools/")
 @public_get("/tools/{name}/")
 @public_get("/examples/")
@@ -106,7 +111,11 @@ async def html_page(request: Request):
         return PlainTextResponse("Not found", status_code=404)
     return HTMLResponse(html, headers=landing.HEADERS)
 
+@public_get("/connect")
+@public_get("/connect/{name}")
 @public_get("/docs")
+@public_get("/guides")
+@public_get("/guides/{name}")
 @public_get("/tools")
 @public_get("/tools/{name}")
 @public_get("/examples")
