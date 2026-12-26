@@ -145,7 +145,7 @@ def test_heat_map_links_ask_for_the_engine_that_draws_them():
     assert len(result["warnings"]) == 1
     assert json.loads(unquote(result["shareUrl"].split("json:")[1])) == result["config"]
 
-@pytest.mark.parametrize("other", [{"url": "https://example.com/a", "type": "pointcloud"}, {"url": "https://example.com/a", "type": "model"}, {"url": "https://example.com/scan.LAZ"}])
+@pytest.mark.parametrize("other", [{"url": "https://example.com/a", "type": "pointcloud"}, {"url": "https://example.com/a", "type": "model"}, {"url": "https://example.com/scan.LAZ"}, {"url": "https://example.com/a.geojson", "type": "geojson", "view3d": {"type": "hexagons"}}])
 def test_heat_map_with_a_maplibre_only_layer_keeps_the_default_engine_and_warns(other):
     result = build(BASE | {"layers": [HEAT, other]})
     assert result["shareUrl"].startswith("https://gismap.online/#map=json:")
@@ -181,3 +181,69 @@ def test_filters_with_comparisons_are_not_mistaken_for_html(where):
 def test_html_in_text_is_still_refused(title):
     with pytest.raises(ConfigError):
         validate({"version": 1, "title": title, "layers": [{"type": "geojson", "url": "https://example.com/a.geojson"}]})
+
+
+@pytest.mark.parametrize("renderer", [
+    {"type": "simple", "marker": "fire", "size": 14},
+    {"type": "graduated-symbols", "field": "mag", "marker": "quake"},
+    {"type": "categories", "field": "SPECIES", "markers": {"Oak": "broadleaf", "Trout": "fish"}},
+    {"type": "simple", "marker": "christmastree"}])
+def test_marker_pictures_are_accepted_and_kept_in_the_link(renderer):
+    result = gismap_style_layer(BASE, 0, renderer)
+    assert json.loads(unquote(result["shareUrl"].split("json:")[1]))["layers"][0]["renderer"] == renderer
+
+
+@pytest.mark.parametrize("renderer", [
+    {"type": "simple", "marker": "unicorn"},
+    {"type": "choropleth", "field": "mag", "marker": "fire"},
+    {"type": "categories", "field": "SPECIES", "markers": {"Oak": "unicorn"}}])
+def test_unknown_or_misplaced_markers_are_refused(renderer):
+    with pytest.raises(ConfigError) as error:
+        gismap_style_layer(BASE, 0, renderer)
+    assert error.value.code == "INVALID_CONFIG"
+
+
+@pytest.mark.parametrize("extra", [
+    {"view3d": {"type": "columns", "field": "mag", "color": "heat", "height": 2}},
+    {"view3d": {"type": "hexagons", "statistic": "mean", "field": "mag", "size": 5000}},
+    {"view3d": {"type": "grid", "showFlat": True}},
+    {"view3d": {"type": "arcs", "to": {"x": "dest_lon", "y": "dest_lat"}}},
+    {"animatedEffect": {"type": "fire", "border": True, "interior": True, "interiorColorBy": {"field": "YEAR_", "ramp": "ice"},
+                        "colorBy": {"field": "GIS_ACRES", "ramp": "heat"}, "sizeBy": {"field": "GIS_ACRES"},
+                        "filter": {"field": "YEAR_", "op": "gte", "value": 2020}}}])
+def test_3d_shapes_and_data_driven_effects_open_in_the_default_engine(extra):
+    layer = {"url": "https://example.com/second.geojson", "type": "geojson", **extra}
+    result = gismap_add_layer(BASE, layer)
+    assert result["shareUrl"].startswith("https://gismap.online/#map=json:")
+    assert json.loads(unquote(result["shareUrl"].split("json:")[1]))["layers"][1] == layer
+    assert len(result["warnings"]) == 1
+
+
+@pytest.mark.parametrize("extra", [
+    {"view3d": {"type": "pyramids"}}, {"view3d": {"type": "columns", "colour": "heat"}}, {"view3d": {"type": "arcs", "to": {"x": "lon"}}},
+    {"animatedEffect": {"type": "fire", "sizeBy": {}}}, {"animatedEffect": {"type": "fire", "filter": {"field": "YEAR_", "op": "like", "value": "2%"}}}])
+def test_malformed_3d_shapes_and_effects_are_refused(extra):
+    with pytest.raises(ConfigError) as error:
+        gismap_add_layer(BASE, {"url": "https://example.com/second.geojson", **extra})
+    assert error.value.code == "INVALID_CONFIG"
+
+
+async def test_tool_descriptions_mention_markers_and_3d_with_examples_that_validate():
+    async with Client(mcp) as client:
+        tools = {tool.name: tool for tool in await client.list_tools()}
+    style, add = tools["gismap_style_layer"], tools["gismap_add_layer"]
+    for text, name in ((style.inputSchema["properties"]["renderer"]["description"], "renderer"), (add.inputSchema["properties"]["layer"]["description"], "view3d")):
+        examples = [json.JSONDecoder().raw_decode(text, i)[0] for i in range(len(text)) if text.startswith('{"type"', i)]
+        assert examples
+        for example in examples:
+            validate({"layers": [{"url": "https://example.com/a.geojson", name: example}]})
+    assert "marker" in style.description and "view3d" in add.description
+
+
+def test_every_version_number_agrees():
+    import tomllib
+    from pathlib import Path
+    from app import __version__
+    root = Path(__file__).parent.parent
+    assert tomllib.loads((root / "pyproject.toml").read_text())["project"]["version"] == __version__
+    assert json.loads((root / "server.json").read_text())["version"] == __version__

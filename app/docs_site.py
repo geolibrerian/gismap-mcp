@@ -68,13 +68,13 @@ TOOL_NOTES = {
         "heading": "Add a layer to a map", "uses": ["Put a second dataset on an existing map, as context or for comparison"],
         "requests": ["Add California's fire perimeters from 2000 to 2010 to the earthquake map."],
         "call": {"config": CALIFORNIA_QUAKES, "layer": FIRE_LAYER}, "output": MAP_OUTPUT,
-        "limits": ["The new layer is drawn on top of the others.", "A map can have up to 10 layers.", *MAP_LIMITS[:2]],
+        "limits": ["The new layer is drawn on top of the others.", "A map can have up to 10 layers.", "3D shapes (`view3d`) need the default map engine, so a heat map on the same map opens as plain points.", *MAP_LIMITS[:2]],
         "related": ["gismap_create_map", "gismap_style_layer"]},
     "gismap_style_layer": {
-        "heading": "Style a map layer", "uses": ["Color areas by a number, such as acreage or income", "Size points by value", "Turn points into a heat map"],
+        "heading": "Style a map layer", "uses": ["Color areas by a number, such as acreage or income", "Size points by value", "Turn points into a heat map", "Draw points as pictures, such as trees, animals or fire trucks"],
         "requests": ["Make it a heat map instead.", "Color the fires by year."],
         "call": {"config": QUAKES, "layer_index": 0, "renderer": HEAT}, "output": MAP_OUTPUT,
-        "limits": ["Heat map links add `?engine=arcgis`, because the default map engine cannot draw heat maps.", "Raw ArcGIS renderer JSON is refused. Use the declarative style types.", MAP_LIMITS[0]],
+        "limits": ["Heat map links add `?engine=arcgis`, because the default map engine cannot draw heat maps.", "Marker pictures work on point layers only. `gismap_get_skill` lists their names.", "Raw ArcGIS renderer JSON is refused. Use the declarative style types.", MAP_LIMITS[0]],
         "related": ["gismap_create_map", "gismap_get_capabilities"]},
     "gismap_set_view": {
         "heading": "Set the map view", "uses": ["Open the map on a chosen place", "Tilt or rotate the map", "Go back to fitting all the data"],
