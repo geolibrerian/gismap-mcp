@@ -260,7 +260,7 @@
     },
     "layerStyles": {
       "stability": "experimental",
-      "description": "Reusable 2D and 3D layer styles (schemas/layer-style-v1.schema.json), as made in Tools › Cartography Lab: capture(layer) records a layer's renderer, 3D chart, filter and opacity; save(style) keeps it with the project and in the browser's style library; apply(layer, id) draws a layer with it; toMapSpec(id) and createLink(id) make a map-v1 spec and #map=json: link; toBriefing(id) makes title, flat-map and 3D slides."
+      "description": "Reusable 2D and 3D layer styles (schemas/layer-style-v1.schema.json), as saved in Style › Advanced: capture(layer) records a layer's renderer, 3D chart, filter and opacity; save(style) keeps it with the project and in the browser's style library; apply(layer, id) draws a layer with it; toMapSpec(id) and createLink(id) make a map-v1 spec and #map=json: link; toBriefing(id) makes title, flat-map and 3D slides."
     },
     "briefing.generateTemplate": {
       "stability": "experimental",
@@ -277,6 +277,14 @@
     "project": {
       "stability": "experimental",
       "description": "exportFile() returns the .gis project and exportPackage() the .gisx package, without downloading."
+    },
+    "selection": {
+      "stability": "experimental",
+      "description": "Persistent per-layer feature IDs: update({layerId, objectIds, mode}), snapshot({layerId}), clear({layerId}), count(layerId). Modes: replace, add, subtract, intersect. Bounded to 20,000 selected IDs across the session; no feature geometries are retained."
+    },
+    "working": {
+      "stability": "experimental",
+      "description": "cancel() aborts the active temporary-layer extraction. layers.extract({input: layerId or selection snapshot, output: {kind: \"temporary\", title}}) creates an independent local snapshot, limited to 20,000 features and 32 MiB encoded GeoJSON. Persist its bytes with a GeoJSON download or .gisx package."
     }
   },
   "errorCodes": {

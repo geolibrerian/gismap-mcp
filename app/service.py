@@ -104,17 +104,18 @@ def engine_query(config):
     """Pick the map engine a link must ask for, as (query string, warning or None).
 
     GISMap Online opens links with MapLibre, which cannot draw a heat map: the layer falls
-    back to plain points with a notice. The ArcGIS engine draws it, but not point clouds or
-    3D models, so a map that mixes them keeps the default engine and says what is lost.
+    back to plain points with a notice. The ArcGIS engine draws it, but not point clouds,
+    3D models or `view3d` shapes, so a map that mixes them keeps the default engine and says
+    what is lost.
     """
     layers = config["layers"]
     if not any(layer.get("renderer", {}).get("type") == "heatmap" for layer in layers):
         return "", None
     for layer in layers:
         path = urlsplit(layer["url"]).path.lower()
-        if layer.get("type") in {"pointcloud", "model"} or (
+        if layer.get("view3d") or layer.get("type") in {"pointcloud", "model"} or (
                 layer.get("type", "arcgis-auto") == "arcgis-auto" and path.endswith(MAPLIBRE_ONLY_FILES)):
-            return "", "Heat maps cannot be drawn together with point cloud or 3D model layers; the heat map layer will open as plain points."
+            return "", "Heat maps cannot be drawn together with point cloud, 3D model or `view3d` layers; the heat map layer will open as plain points."
     return "?engine=arcgis", None
 
 

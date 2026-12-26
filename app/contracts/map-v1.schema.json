@@ -135,10 +135,26 @@
           },
           "additionalProperties": false
         },
+        "view3d": {
+          "type": "object",
+          "required": ["type"],
+          "description": "Shows the layer's features as 3D shapes drawn with deck.gl (MapLibre engine). Heights start at zero and are proportional to the value. The map legend explains them.",
+          "properties": {
+            "type": { "enum": ["columns", "hexagons", "grid", "arcs"], "description": "columns: one per feature. hexagons and grid: features summarized in cells. arcs: each line from its first to its last point, or each point to the position in `to`." },
+            "statistic": { "enum": ["count", "sum", "mean", "max"], "default": "count", "description": "hexagons and grid: what height and color show. All but count need `field`." },
+            "field": { "type": "string", "maxLength": 160, "description": "A number field: column height, arc width, or the field to summarize." },
+            "size": { "type": "number", "minimum": 1, "maximum": 2000000, "description": "Column or cell width in meters. Left out, it suits the data's extent." },
+            "height": { "type": "number", "minimum": 0.1, "maximum": 5, "default": 1, "description": "Multiplies every height." },
+            "color": { "enum": ["layer", "heat", "cool-hot", "ice", "spectrum"], "description": "layer: the layer's own colors (columns and arcs). Otherwise a color range, low to high." },
+            "to": { "type": "object", "required": ["x", "y"], "additionalProperties": false, "properties": { "x": { "type": "string", "maxLength": 160 }, "y": { "type": "string", "maxLength": 160 } }, "description": "arcs from points: the fields holding the end longitude (x) and latitude (y)." },
+            "showFlat": { "type": "boolean", "default": false, "description": "Also draw the layer's flat symbols." }
+          },
+          "additionalProperties": false
+        },
         "animatedEffect": {
           "type": "object",
           "required": ["type"],
-          "description": "Decorative animated effect drawn on the layer's features (MapLibre engine; other engines show the layer without it). It is visual annotation, never data. auto picks one from the layer's title, geometry and fields; quake glows on the ground at each epicentre and pulse sizes rings, both by a magnitude field, and wind follows direction/speed fields when present.",
+          "description": "Decorative animated effect drawn on the layer's features (MapLibre engine; other engines show the layer without it). It is visual annotation, except that colorBy, sizeBy and filter read the layer's own fields, which the map legend then explains. auto picks one from the layer's title, geometry and fields; fire burns along edges and points; on polygons, border and interior choose whether the effect draws the outline, the inside or both; quake glows on the ground at each epicentre and pulse sizes rings, both by a magnitude field, and wind follows direction/speed fields when present.",
           "properties": {
             "type": { "enum": ["auto", "glow", "fire", "quake", "pulse", "wind", "air-quality", "snow", "rain", "fog", "lightning", "tornado", "hurricane", "storm", "lava", "water", "water-flow", "flow", "electricity", "traffic", "trains", "sailboats", "ships", "walkers", "birds", "drones", "airplanes", "helicopters", "extrude", "reveal"] },
             "intensity": { "type": "number", "minimum": 0.25, "maximum": 2, "default": 1 },
@@ -147,7 +163,31 @@
             "style": { "enum": ["soft", "balanced", "crisp", "vivid"], "default": "balanced" },
             "speed": { "type": "number", "minimum": 0.1, "maximum": 3, "default": 1 },
             "density": { "type": "number", "minimum": 0.25, "maximum": 2.5, "default": 1 },
-            "field": { "type": "string", "maxLength": 160, "description": "The numeric field a Rise (extrude) or Reveal reads; chosen from the layer when absent." }
+            "field": { "type": "string", "maxLength": 160, "description": "The numeric field a Rise (extrude) or Reveal reads; chosen from the layer when absent." },
+            "border": { "type": "boolean", "default": true, "description": "Polygons only: draw the effect along the outline." },
+            "interior": { "type": "boolean", "description": "Polygons only: draw the effect across the inside. When absent, only water fills the inside, in `color`." },
+            "interiorColor": { "type": ["string", "null"], "pattern": "^#[0-9a-fA-F]{6}$", "description": "Polygons only, with `interior`: the inside's color; the effect's own when absent." },
+            "colorBy": {
+              "type": ["object", "null"], "additionalProperties": false, "description": "Color each feature by its data (three.js effects only): the whole effect, or the border of polygons with an interior. Takes the place of color.",
+              "properties": {
+                "field": { "type": "string", "maxLength": 160 },
+                "ramp": { "enum": ["heat", "cool-hot", "ice", "spectrum"], "default": "heat", "description": "Colors for a number or date field, low to high. Category fields get one color per value." },
+                "layer": { "const": true, "description": "Use the colors of the layer's own style instead of a field." }
+              }
+            },
+            "interiorColorBy": {
+              "type": ["object", "null"], "additionalProperties": false, "description": "Polygons only, with `interior`: color the inside by data.",
+              "properties": {
+                "field": { "type": "string", "maxLength": 160 },
+                "ramp": { "enum": ["heat", "cool-hot", "ice", "spectrum"], "default": "heat", "description": "Colors for a number or date field, low to high. Category fields get one color per value." },
+                "layer": { "const": true, "description": "Use the colors of the layer's own style instead of a field." }
+              }
+            },
+            "sizeBy": { "type": ["object", "null"], "additionalProperties": false, "required": ["field"], "properties": { "field": { "type": "string", "maxLength": 160 } }, "description": "Size each feature's effect (flame height for fire) by a number or date field. Strongly skewed fields are spread by orders of magnitude." },
+            "filter": {
+              "type": ["object", "null"], "additionalProperties": false, "required": ["field", "value"], "description": "Animate only the features that match. The layer still shows them all.",
+              "properties": { "field": { "type": "string", "maxLength": 160 }, "op": { "enum": ["gte", "lte", "eq", "ne"], "default": "eq" }, "value": { "type": ["number", "string"], "description": "A coded field takes the stored code; a date field takes YYYY-MM-DD." } }
+            }
           },
           "additionalProperties": false
         },

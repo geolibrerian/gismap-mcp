@@ -19,6 +19,7 @@
         "type": { "const": "simple" },
         "color": { "$ref": "#/$defs/color", "description": "Fill or marker colour. Default #1b7f6a." },
         "outline": { "$ref": "#/$defs/color", "description": "Outline colour." },
+        "marker": { "$ref": "#/$defs/marker" },
         "size": { "type": "number", "minimum": 1, "maximum": 64, "description": "Marker size in points (points and lines). Default 8." }
       },
       "additionalProperties": false
@@ -56,6 +57,7 @@
         "reverseRamp": { "type": "boolean" },
         "classColors": { "type": "array", "minItems": 1, "maxItems": 9, "items": { "$ref": "#/$defs/color" } },
         "minSize": { "type": "number", "minimum": 2, "maximum": 48, "default": 6 },
+        "marker": { "$ref": "#/$defs/marker" },
         "maxSize": { "type": "number", "minimum": 4, "maximum": 96, "default": 28 },
         "exclude": { "$ref": "#/$defs/exclude" }
       },
@@ -69,7 +71,8 @@
         "type": { "const": "categories" },
         "field": { "type": "string" },
         "maxCategories": { "type": "integer", "minimum": 2, "maximum": 12, "default": 10 },
-        "colors": { "type": "object", "additionalProperties": { "$ref": "#/$defs/color" }, "description": "Colours for particular values, such as { \"Active\": \"#d9951e\" }." }
+        "colors": { "type": "object", "additionalProperties": { "$ref": "#/$defs/color" }, "description": "Colours for particular values, such as { \"Active\": \"#d9951e\" }." },
+        "markers": { "type": "object", "additionalProperties": { "$ref": "#/$defs/marker" }, "description": "Pictures for particular values on point layers, such as { \"Oak\": \"broadleaf\" }; other values stay circles." }
       },
       "additionalProperties": false
     },
@@ -108,6 +111,10 @@
     }
   ],
   "$defs": {
+    "marker": {
+      "enum": ["fire", "sensor", "quake", "pin", "crop", "orchard", "livestock", "farm", "tractor", "irrigation", "conifer", "broadleaf", "seedling", "timber", "logging", "flower", "leaf", "grass", "cactus", "fungi", "mammal", "bird", "fish", "reptile", "amphibian", "insect", "factory", "mine", "oil", "power", "turbine", "storage", "gear", "robot", "conveyor", "warehouse", "forklift", "hydrant", "helmet", "extinguisher", "firestation", "lookout", "badge", "policestation", "siren", "handcuffs", "camera", "lifering", "anchor", "lighthouse", "patrolboat", "buoy", "college", "graduate", "library", "lab", "dormitory", "athletics", "grocery", "store", "shopping", "bakery", "produce", "dairy", "house", "apartment", "office", "forsale", "key", "parcel", "plowing", "mower", "car", "truck", "bus", "policecar", "firetruck", "ambulance", "helicopter", "christmastree"],
+      "description": "Point layers only: a built-in picture drawn in place of the circle, in its own colours. Its size still follows the style."
+    },
     "color": { "type": "string", "pattern": "^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$" },
     "method": {
       "enum": ["natural-breaks", "quantile", "equal-interval", "auto"],

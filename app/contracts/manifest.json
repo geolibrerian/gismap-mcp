@@ -11,6 +11,20 @@
     "agentRecipes": "/api/agent-recipes/index.json",
     "agentRecipeSchema": "/schemas/agent-recipe-v1.schema.json"
   },
+  "mcp": {
+    "name": "GISMap Online",
+    "endpoint": "https://mcp.gismap.online/mcp",
+    "transport": "streamable-http",
+    "authentication": "none",
+    "documentation": "https://mcp.gismap.online/",
+    "capabilities": [
+      "map-creation",
+      "layer-styling",
+      "charts",
+      "map-validation",
+      "shareable-map-links"
+    ]
+  },
   "privacy": "The state projection excludes feature records, coordinates, source URLs, filter expressions, credentials and user-entered text.",
   "actions": [
     {
@@ -429,12 +443,13 @@
     },
     {
       "id": "maplibre",
-      "label": "MapLibre (preview)",
+      "label": "MapLibre",
       "capabilities": [
         "view-2d",
         "view-3d",
         "spatial-chart-3d",
         "three-3d",
+        "deck-3d",
         "basemaps",
         "basemap-themes",
         "ground",

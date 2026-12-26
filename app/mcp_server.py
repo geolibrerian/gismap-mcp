@@ -96,23 +96,31 @@ def gismap_create_map(config: Config) -> dict:
     return build(config)
 
 @tool("Add a layer to a map")
-def gismap_add_layer(config: Config, layer: Annotated[dict, Field(description="The layer to add: `url` is required; type, title, where, renderer, opacity and popup are optional. See gismap://schemas/layer.")]) -> dict:
+def gismap_add_layer(config: Config, layer: Annotated[dict, Field(description="The layer to add: `url` is required; type, title, where, renderer, view3d, animatedEffect, opacity and popup are optional. `view3d` draws features as 3D shapes, such as {\"type\": \"columns\", \"field\": \"mag\"}. See gismap://schemas/layer.")]) -> dict:
     """Append a public HTTPS layer; returns a new config and link without hidden state.
 
     Use it to add one dataset to a map you already have the configuration for. The original
     configuration and link are unchanged. A map can have at most 10 layers.
+
+    For 3D, set `view3d.type` to columns (one per feature, height from `field`), hexagons or grid
+    (features summarized in cells; every `statistic` but count needs `field`) or arcs (along lines,
+    or from points to the position fields in `to`). Tilt the camera to see it. To add 3D to a layer
+    already on the map, put `view3d` in the configuration and call gismap_create_map.
     """
     updated = validate(config)
     updated["layers"].append(layer)
     return build(updated)
 
 @tool("Style a map layer")
-def gismap_style_layer(config: Config, layer_index: Annotated[int, Field(description="Position of the layer in `layers`, starting at 0.")], renderer: Annotated[dict, Field(description="The new style, such as {\"type\": \"choropleth\", \"field\": \"ACRES\"}. Types: service, simple, choropleth, graduated-symbols, categories, heatmap and auto.")]) -> dict:
+def gismap_style_layer(config: Config, layer_index: Annotated[int, Field(description="Position of the layer in `layers`, starting at 0.")], renderer: Annotated[dict, Field(description="The new style, such as {\"type\": \"choropleth\", \"field\": \"ACRES\"}. Types: service, simple, choropleth, graduated-symbols, categories, heatmap and auto. For pictures on points, add `marker` to simple or graduated-symbols, such as {\"type\": \"simple\", \"marker\": \"fire\"}, or `markers` to categories, such as {\"type\": \"categories\", \"field\": \"SPECIES\", \"markers\": {\"Oak\": \"broadleaf\"}}.")]) -> dict:
     """Set a declarative renderer on a zero-based layer index.
 
     Use it to change how one layer is drawn, for example colored by a numeric field, sized by value,
     colored by category, or as a heat map. It replaces that layer's current style and returns a new
     configuration and link. Field names must match the dataset exactly and are not checked here.
+
+    Point layers can use built-in marker pictures in place of circles: fire, quake, conifer, bird,
+    house, car and many more. gismap_get_skill lists every name; an unknown name is refused.
     """
     updated = validate(config)
     if not 0 <= layer_index < len(updated["layers"]):

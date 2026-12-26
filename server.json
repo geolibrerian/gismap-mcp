@@ -3,7 +3,7 @@
   "name": "io.github.geolibrerian/gismap-mcp",
   "title": "GISMap Online",
   "description": "Create, style, validate and share interactive GIS maps and charts using AI agents.",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "repository": {
     "url": "https://github.com/geolibrerian/gismap-mcp",
     "source": "github",
